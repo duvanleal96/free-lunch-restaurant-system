@@ -147,3 +147,10 @@ vite.config.ts.timestamp-*
 
 # Turbo Repo
 .turbo
+
+# Artefactos de build del monorepo
+dist/
+build/
+.next/
+cdk.out/
+*.tsbuildinfo

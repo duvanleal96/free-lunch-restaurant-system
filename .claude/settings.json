@@ -10,7 +10,6 @@
       "Read(./.env.*)",
       "Read(./secrets/**)",
       "Read(./**/aws-credentials*)",
-      "Bash(git push *)",
       "Bash(git reset --hard *)",
       "Bash(rm -rf *)",
       "Bash(cdk destroy *)"
