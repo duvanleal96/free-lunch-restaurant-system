@@ -1,0 +1,195 @@
+# ---------------------------------------------------------------------------
+# Entorno LOCAL completo: `docker compose up` levanta el sistema entero sin
+# tocar AWS (docs/DEPLOYMENT.md §6).
+#
+#   LocalStack  -> DynamoDB + SQS + SNS + SSM (paridad con el CDK)
+#   Redpanda    -> adaptador Kafka local del puerto EventBus (ADR-0002)
+#   5 servicios -> orders, kitchen, warehouse, market, ai-insights
+#
+# El init de LocalStack (infra/localstack/init-aws.sh) crea las MISMAS 5 tablas,
+# el topic FIFO, las 4 colas con sus DLQ y siembra el inventario (RN-01).
+# ---------------------------------------------------------------------------
+
+name: free-lunch
+
+x-aws-local: &aws-local
+  AWS_REGION: us-east-1
+  AWS_DEFAULT_REGION: us-east-1
+  AWS_ACCESS_KEY_ID: test
+  AWS_SECRET_ACCESS_KEY: test
+  AWS_ENDPOINT_URL: http://localstack:4566
+
+x-tables: &tables
+  ORDERS_TABLE: free-lunch-orders
+  DISHES_TABLE: free-lunch-dishes
+  INVENTORY_TABLE: free-lunch-inventory
+  PURCHASES_TABLE: free-lunch-purchases
+  IDEMPOTENCY_TABLE: free-lunch-idempotency
+
+x-bus: &bus
+  # ADR-0002: en local el puerto EventBus se resuelve con el adaptador Kafka.
+  # En AWS el mismo puerto se resuelve con SqsFifoEventBus. El dominio no cambia.
+  EVENT_BUS_DRIVER: kafka
+  KAFKA_BROKERS: redpanda:9092
+  KAFKA_TOPIC: restaurant-events
+  EVENTS_TOPIC_ARN: arn:aws:sns:us-east-1:000000000000:restaurant-events.fifo
+
+x-service-defaults: &service-defaults
+  restart: unless-stopped
+  depends_on:
+    localstack:
+      condition: service_healthy
+    redpanda:
+      condition: service_healthy
+  networks: [free-lunch]
+
+services:
+  # ------------------------------------------------------------- LocalStack
+  localstack:
+    image: localstack/localstack:3.8
+    container_name: free-lunch-localstack
+    ports:
+      - "4566:4566"
+    environment:
+      SERVICES: dynamodb,sqs,sns,ssm
+      DEBUG: "0"
+      PERSISTENCE: "0"
+      AWS_DEFAULT_REGION: us-east-1
+      SQS_ENDPOINT_STRATEGY: domain
+    volumes:
+      # Se ejecuta una vez que LocalStack está listo.
+      - ./infra/localstack/init-aws.sh:/etc/localstack/init/ready.d/init-aws.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "awslocal dynamodb list-tables >/dev/null 2>&1 && awslocal sqs list-queues >/dev/null 2>&1"]
+      interval: 10s
+      timeout: 10s
+      retries: 20
+      start_period: 30s
+    networks: [free-lunch]
+
+  # --------------------------------------------------------------- Redpanda
+  # Adaptador Kafka local. Demuestra que el diseño es agnóstico al broker:
+  # el mismo dominio corre sobre Kafka en local y sobre SQS FIFO en AWS.
+  redpanda:
+    image: redpandadata/redpanda:v24.2.8
+    container_name: free-lunch-redpanda
+    command:
+      - redpanda
+      - start
+      - --smp=1
+      - --memory=1G
+      - --overprovisioned
+      - --node-id=0
+      - --check=false
+      - --kafka-addr=PLAINTEXT://0.0.0.0:29092,OUTSIDE://0.0.0.0:9092
+      - --advertise-kafka-addr=PLAINTEXT://redpanda:29092,OUTSIDE://localhost:9092
+      - --pandaproxy-addr=0.0.0.0:8082
+      - --advertise-pandaproxy-addr=localhost:8082
+    ports:
+      - "9092:9092"
+      - "8081:8081"
+      - "8082:8082"
+    healthcheck:
+      test: ["CMD-SHELL", "rpk cluster health | grep -q 'Healthy:.*true'"]
+      interval: 10s
+      timeout: 10s
+      retries: 20
+      start_period: 20s
+    networks: [free-lunch]
+
+  redpanda-console:
+    image: redpandadata/console:v2.7.2
+    container_name: free-lunch-redpanda-console
+    depends_on:
+      redpanda:
+        condition: service_healthy
+    environment:
+      KAFKA_BROKERS: redpanda:29092
+    ports:
+      - "8080:8080"
+    networks: [free-lunch]
+
+  # ------------------------------------------------------------- orders
+  # Único servicio con API pública (equivale a su Function URL en AWS).
+  orders:
+    <<: *service-defaults
+    build:
+      context: .
+      dockerfile: services/orders/Dockerfile
+    container_name: free-lunch-orders
+    ports:
+      - "3001:3000"
+    environment:
+      <<: [*aws-local, *tables, *bus]
+      SERVICE_NAME: orders
+      PORT: "3000"
+      LOG_LEVEL: debug
+      INBOUND_QUEUE_URL: http://localstack:4566/000000000000/free-lunch-order-progress.fifo
+
+  # ------------------------------------------------------------- kitchen
+  kitchen:
+    <<: *service-defaults
+    build:
+      context: .
+      dockerfile: services/kitchen/Dockerfile
+    container_name: free-lunch-kitchen
+    environment:
+      <<: [*aws-local, *tables, *bus]
+      SERVICE_NAME: kitchen
+      LOG_LEVEL: debug
+      INBOUND_QUEUE_URL: http://localstack:4566/000000000000/free-lunch-dish-lifecycle.fifo
+
+  # ----------------------------------------------------------- warehouse
+  warehouse:
+    <<: *service-defaults
+    build:
+      context: .
+      dockerfile: services/warehouse/Dockerfile
+    container_name: free-lunch-warehouse
+    environment:
+      <<: [*aws-local, *tables, *bus]
+      SERVICE_NAME: warehouse
+      LOG_LEVEL: debug
+      INBOUND_QUEUE_URL: http://localstack:4566/000000000000/free-lunch-ingredient-reservation.fifo
+
+  # -------------------------------------------------------------- market
+  market:
+    <<: *service-defaults
+    build:
+      context: .
+      dockerfile: services/market/Dockerfile
+    container_name: free-lunch-market
+    environment:
+      <<: [*aws-local, *tables, *bus]
+      SERVICE_NAME: market
+      LOG_LEVEL: debug
+      INBOUND_QUEUE_URL: http://localstack:4566/000000000000/free-lunch-ingredient-purchase.fifo
+      MARKET_API_BASE_URL: ${MARKET_API_BASE_URL:-https://recruitment.alegra.com}
+      MARKET_TIMEOUT_MS: "5000"
+      MARKET_MAX_RETRIES: "3"
+      MARKET_CIRCUIT_BREAKER_MS: "30000"
+
+  # --------------------------------------------------------- ai-insights
+  ai-insights:
+    <<: *service-defaults
+    build:
+      context: .
+      dockerfile: services/ai-insights/Dockerfile
+    container_name: free-lunch-ai-insights
+    ports:
+      - "3005:3000"
+    environment:
+      <<: [*aws-local, *tables, *bus]
+      SERVICE_NAME: ai-insights
+      PORT: "3000"
+      LOG_LEVEL: debug
+      # Sin API key el proveedor degrada a StubLlmProvider (CRITERIO-4.4).
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_API_KEY_PARAMETER: /free-lunch/gemini/api-key
+      GEMINI_MODEL: gemini-2.0-flash
+      BRIEFING_CACHE_TTL_SECONDS: "60"
+      ORDERS_API_BASE_URL: http://orders:3000
+
+networks:
+  free-lunch:
+    driver: bridge
