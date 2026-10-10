@@ -40,6 +40,7 @@ export const ERROR_MESSAGE_ES: Readonly<Record<ErrorCode, string>> = Object.free
   INVALID_BODY: 'No se pudo enviar el pedido. Intenta de nuevo.',
   ORDER_NOT_FOUND: 'No encontramos ese pedido.',
   NOT_FOUND: 'No encontramos lo que buscabas.',
+  ORDER_IN_PROGRESS: 'Ya estamos registrando ese pedido. Un momento.',
   AI_UNAVAILABLE: 'El asistente no está disponible en este momento.',
   INTERNAL_ERROR: 'Algo salió mal al procesar la solicitud. Se reintentará automáticamente.',
 });

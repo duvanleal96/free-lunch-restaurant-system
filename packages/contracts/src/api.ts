@@ -93,7 +93,7 @@ export type ChatResponse = z.infer<typeof ChatResponseSchema>;
 /** Formato uniforme de error en toda la API. */
 export const ERROR_CODES = [
   'INVALID_QUANTITY', 'MISSING_IDEMPOTENCY_KEY', 'INVALID_BODY',
-  'ORDER_NOT_FOUND', 'NOT_FOUND', 'AI_UNAVAILABLE', 'INTERNAL_ERROR',
+  'ORDER_NOT_FOUND', 'NOT_FOUND', 'ORDER_IN_PROGRESS', 'AI_UNAVAILABLE', 'INTERNAL_ERROR',
 ] as const;
 export type ErrorCode = (typeof ERROR_CODES)[number];
 

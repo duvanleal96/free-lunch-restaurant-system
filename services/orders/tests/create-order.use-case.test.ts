@@ -7,7 +7,11 @@ import {
 import type { EventBus } from '@restaurant/platform';
 import { describe, expect, it } from 'vitest';
 import { CreateOrderUseCase } from '../src/application/create-order.use-case.js';
-import { InvalidQuantityError, MissingIdempotencyKeyError } from '../src/domain/errors.js';
+import {
+  InvalidQuantityError,
+  MissingIdempotencyKeyError,
+  OrderInProgressError,
+} from '../src/domain/errors.js';
 import { InMemoryOrderRepository, silentLogger } from './support.js';
 
 const build = (bus: EventBus = new InMemoryEventBus()) => {
@@ -233,16 +237,27 @@ describe('CreateOrderUseCase', () => {
       expect(orders.orders.size).toBe(2);
     });
 
-    it('recreates the order when the key was claimed but the order never became visible', async () => {
-      // GIVEN una clave reclamada por una petición que murió antes de guardar el pedido
-      const { useCase, idempotency } = build();
+    /**
+     * Antes, ante una clave ajena cuyo pedido no era visible, se liberaba esa clave y se
+     * creaba un pedido nuevo. Eso resolvía el caso raro (una petición que muere a medias)
+     * a costa de romper el caso frecuente: dos peticiones simultáneas producían un
+     * DUPLICADO, justo bajo la concurrencia que la idempotencia dice proteger.
+     *
+     * Ahora se responde 409 y el cliente reintenta. El huérfano real solo ocurre si la
+     * Lambda muere entre el `create` y el `publish` —el camino normal de fallo ya libera
+     * su propia clave— y el TTL de la tabla de idempotencia lo limpia.
+     */
+    it('answers a retryable error instead of duplicating when the key is held by another request', async () => {
+      // GIVEN una clave ya reclamada por otra petición cuyo pedido no es visible
+      const { useCase, idempotency, orders } = build();
       await idempotency.claim('order-request#orphan', 'ghost-order');
 
-      // WHEN el gerente reintenta con la misma clave
-      const result = await useCase.execute({ quantity: 5, idempotencyKey: 'orphan' });
+      // WHEN llega una petición con esa misma clave
+      const attempt = useCase.execute({ quantity: 5, idempotencyKey: 'orphan' });
 
-      // THEN se crea el pedido en lugar de devolver uno inexistente
-      expect(result.created).toBe(true);
+      // THEN no se crea NADA: duplicar es peor que pedir un reintento
+      await expect(attempt).rejects.toBeInstanceOf(OrderInProgressError);
+      expect(orders.orders.size).toBe(0);
     });
   });
 

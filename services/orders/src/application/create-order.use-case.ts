@@ -7,7 +7,7 @@ import {
   type IdempotencyStore,
   type Logger,
 } from '@restaurant/platform';
-import { MissingIdempotencyKeyError } from '../domain/errors.js';
+import { MissingIdempotencyKeyError, OrderInProgressError } from '../domain/errors.js';
 import { Order } from '../domain/order.entity.js';
 import type { OrderRepository } from '../domain/ports/order-repository.port.js';
 
@@ -23,6 +23,9 @@ export interface CreateOrderResult {
 }
 
 const claimKey = (idempotencyKey: string): string => `order-request#${idempotencyKey}`;
+
+/** Lecturas antes de rendirse: el GSI de deduplicación es de consistencia eventual. */
+const DEDUPE_READ_ATTEMPTS = 3;
 
 /**
  * HU-01 — crea el pedido y publica `OrderPlaced`. El gerente no espera a la cocina.
@@ -53,15 +56,26 @@ export class CreateOrderUseCase {
 
     const claim = await this.idempotency.claim(claimKey(idempotencyKey), orderId);
     if (!claim.claimed) {
+      // CRITERIO-1.3 — otra petición ganó la clave. Esta NO debe crear nada.
+      //
+      // El pedido de la ganadora puede no ser visible todavía: `findByIdempotencyKey`
+      // va por un GSI, que es de consistencia eventual, y la ganadora quizá aún no haya
+      // escrito. Se reintenta la lectura unas pocas veces antes de rendirse.
       const existingId = claim.value;
-      const existing = existingId ? await this.orders.findById(existingId) : null;
-      const fallback = existing ?? (await this.orders.findByIdempotencyKey(idempotencyKey));
-      if (fallback) {
-        this.logger.info('order_deduplicated', { orderId: fallback.orderId, idempotencyKey });
-        return { order: Order.restore(fallback).toResponse(), created: false };
+      for (let read = 1; read <= DEDUPE_READ_ATTEMPTS; read += 1) {
+        const existing = existingId ? await this.orders.findById(existingId) : null;
+        const fallback = existing ?? (await this.orders.findByIdempotencyKey(idempotencyKey));
+        if (fallback) {
+          this.logger.info('order_deduplicated', { orderId: fallback.orderId, idempotencyKey });
+          return { order: Order.restore(fallback).toResponse(), created: false };
+        }
       }
-      // La clave está reclamada pero el pedido aún no es visible: que el cliente reintente.
-      await this.idempotency.release(claimKey(idempotencyKey));
+
+      // Jamás liberar una clave ajena ni seguir adelante: eso creaba un pedido
+      // DUPLICADO, justo bajo la concurrencia que la idempotencia dice proteger.
+      // Se responde 409 y el cliente reintenta; la ganadora ya estará visible.
+      this.logger.warn('order_claim_held_by_other_request', { idempotencyKey });
+      throw new OrderInProgressError(idempotencyKey);
     }
 
     // `create` y `publish` no pueden ser una sola transacción: son dos sistemas

@@ -39,6 +39,8 @@ const ensureSeeded = async (): Promise<void> => {
  * (RN-08): se devuelve a la cola con backoff exponencial + jitter para que el siguiente
  * intento encuentre lo que `market` haya repuesto (ADR-0005).
  */
+import { InventoryContentionError } from '../../domain/errors.js';
+
 export const handler = createSqsConsumer({
   idempotency: container.idempotency,
   retryScheduler: container.retryScheduler,
@@ -48,11 +50,32 @@ export const handler = createSqsConsumer({
       case 'DishCreated': {
         await ensureSeeded();
         const dish = DishCreatedSchema.parse(envelope.payload);
-        const outcome = await container.reserveIngredients.execute({
-          dish,
-          causationId: envelope.eventId,
-          attempt,
-        });
+        let outcome;
+        try {
+          outcome = await container.reserveIngredients.execute({
+            dish,
+            causationId: envelope.eventId,
+            attempt,
+          });
+        } catch (error) {
+          if (!(error instanceof InventoryContentionError)) throw error;
+          // Contención sostenida sobre las mismas filas: es transitorio, NO es culpa del
+          // plato. Republicamos con un eventId nuevo para reiniciar
+          // `ApproximateReceiveCount`: así la contención jamás puede mandar un plato a la
+          // DLQ. Como RN-08 impide que la falta de stock llegue ahí, este era el único
+          // camino por el que un plato podía perderse de verdad.
+          logger.warn('dish_reserve_contention_republished', {
+            dishId: dish.dishId,
+            attempt,
+            attempts: error.attempts,
+          });
+          await container.bus.publish({
+            envelope: { ...envelope, eventId: container.ids.next() },
+            groupId: dish.dishId,
+            attributes: attemptAttributes(attempt),
+          });
+          return ack;
+        }
         if (outcome.kind === 'reserved') return ack;
 
         const limit = container.env.MAX_RESERVE_ATTEMPTS;

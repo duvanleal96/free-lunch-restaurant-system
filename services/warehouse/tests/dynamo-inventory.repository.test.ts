@@ -169,13 +169,11 @@ describe('DynamoInventoryRepository.reserve', () => {
     await expect(attempt).rejects.toBeInstanceOf(InsufficientStockError);
   });
 
-  // CARACTERIZACIÓN de un riesgo reportado: bajo contención real DynamoDB cancela con
-  // `TransactionConflict` (no con `ConditionalCheckFailed`). El repositorio no sabe traducirlo,
-  // así que lo relanza crudo: el consumer libera la clave y deja que SQS reentregue, y cada
-  // reentrega suma al `maxReceiveCount: 3` de la DLQ. Este test fija el comportamiento ACTUAL
-  // para que cambiarlo sea una decisión consciente. El doble en memoria NO puede reproducirlo.
-  it('rethrows a TransactionConflict raw instead of translating it', async () => {
-    // GIVEN una cancelación por conflicto de transacciones concurrentes
+  // Bajo contención real DynamoDB cancela con `TransactionConflict`, no con
+  // `ConditionalCheckFailed`. Antes se relanzaba crudo y el plato acababa en la DLQ.
+  // La batería completa de contención vive en `contention.test.ts`.
+  it('translates a sustained TransactionConflict into a transient domain error', async () => {
+    // GIVEN contención sostenida entre transacciones concurrentes
     const send = vi.fn().mockRejectedValue(
       canceled([{ Code: 'TransactionConflict' }, { Code: 'None' }, { Code: 'None' }]),
     );
@@ -183,8 +181,9 @@ describe('DynamoInventoryRepository.reserve', () => {
     // WHEN se reserva
     const attempt = build(send).reserve(reservation);
 
-    // THEN se propaga la excepción técnica tal cual
-    await expect(attempt).rejects.toBeInstanceOf(TransactionCanceledException);
+    // THEN NO se escapa la excepción cruda del SDK: el consumer necesita saber que es
+    // transitorio para devolver el mensaje a la cola sin quemar un maxReceiveCount
+    await expect(attempt).rejects.not.toBeInstanceOf(TransactionCanceledException);
   });
 
   it('rethrows non transactional failures untouched', async () => {
