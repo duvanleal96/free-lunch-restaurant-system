@@ -616,84 +616,84 @@ Sobre común `EventEnvelope<T>`: `{ eventId, eventType, version, occurredAt, cor
 ### Backend
 
 #### Fundamentos — `packages/`
-- [ ] `contracts`: enum `Ingredient`, las 6 `RECIPES`, `EventEnvelope`, esquemas Zod de los 8 eventos
-- [ ] `contracts`: esquemas Zod de request/response de todos los endpoints
-- [ ] `platform`: puerto `EventBus` + `SqsFifoEventBus` + `InMemoryEventBus`
-- [ ] `platform`: puerto `IdempotencyStore` + `DynamoIdempotencyStore`
-- [ ] `platform`: `Clock`, `IdGenerator` (UUID v7), logger JSON con `correlationId`
-- [ ] `platform`: helper `retry` con backoff exponencial + jitter y circuit breaker
-- [ ] `platform`: helpers HTTP (`json`, `parseBody`, `errorResponse`) sin framework
+- [x] `contracts`: enum `Ingredient`, las 6 `RECIPES`, `EventEnvelope`, esquemas Zod de los 8 eventos
+- [x] `contracts`: esquemas Zod de request/response de todos los endpoints
+- [x] `platform`: puerto `EventBus` + `SqsFifoEventBus` + `InMemoryEventBus`
+- [x] `platform`: puerto `IdempotencyStore` + `DynamoIdempotencyStore`
+- [x] `platform`: `Clock`, `IdGenerator` (UUID v7), logger JSON con `correlationId`
+- [x] `platform`: helper `retry` con backoff exponencial + jitter y circuit breaker
+- [x] `platform`: helpers HTTP (`json`, `parseBody`, `errorResponse`) sin framework
 
 #### Servicio `orders`
-- [ ] Dominio: entidad `Order`, transiciones de estado, `InvalidQuantityError`
-- [ ] Caso de uso `CreateOrderUseCase` con deduplicación por `Idempotency-Key`
-- [ ] Caso de uso `GetDashboardUseCase` (agregado de los 5 bloques, sin `Scan`)
-- [ ] Repositorio `DynamoOrderRepository` con GSIs `byIdempotencyKey` y `byCreatedAt`
-- [ ] Handlers: `POST /api/v1/orders`, `GET /api/v1/orders`, `GET /api/v1/orders/{id}`, `GET /api/v1/dashboard`
-- [ ] Handlers: `GET /api/v1/inventory`, `GET /api/v1/purchases`, `GET /api/v1/recipes`, `POST /api/v1/admin/reset`
-- [ ] Consumer `DishDelivered` / `DishFailed` → contador atómico `ADD`
-- [ ] `ETag` en `GET /api/v1/dashboard`
-- [ ] `Dockerfile`
+- [x] Dominio: entidad `Order`, transiciones de estado, `InvalidQuantityError`
+- [x] Caso de uso `CreateOrderUseCase` con deduplicación por `Idempotency-Key`
+- [x] Caso de uso `GetDashboardUseCase` (agregado de los 5 bloques, sin `Scan`)
+- [x] Repositorio `DynamoOrderRepository` con GSIs `byIdempotencyKey` y `byCreatedAt`
+- [x] Handlers: `POST /api/v1/orders`, `GET /api/v1/orders`, `GET /api/v1/orders/{id}`, `GET /api/v1/dashboard`
+- [x] Handlers: `GET /api/v1/inventory`, `GET /api/v1/purchases`, `GET /api/v1/recipes`, `POST /api/v1/admin/reset`
+- [x] Consumer `DishDelivered` / `DishFailed` → contador atómico `ADD`
+- [x] `ETag` en `GET /api/v1/dashboard`
+- [x] `Dockerfile`
 
 #### Servicio `kitchen`
-- [ ] Dominio: entidad `Dish`, máquina de estados, puerto `RecipeSelector`
-- [ ] `RandomRecipeSelector` (inyectable, determinista en tests)
-- [ ] Consumer `OrderPlaced` → crea N platos (`BatchWriteItem`) → publica N `DishCreated`
-- [ ] Consumer `IngredientsReserved` → `PREPARING` → `DELIVERED` → publica `DishDelivered`
-- [ ] Repositorio `DynamoDishRepository` con GSIs `byOrder` y `byStatus`
-- [ ] `Dockerfile`
+- [x] Dominio: entidad `Dish`, máquina de estados, puerto `RecipeSelector`
+- [x] `RandomRecipeSelector` (inyectable, determinista en tests)
+- [x] Consumer `OrderPlaced` → crea N platos (`BatchWriteItem`) → publica N `DishCreated`
+- [x] Consumer `IngredientsReserved` → `PREPARING` → `DELIVERED` → publica `DishDelivered`
+- [x] Repositorio `DynamoDishRepository` con GSIs `byOrder` y `byStatus`
+- [x] `Dockerfile`
 
 #### Servicio `warehouse`
-- [ ] Dominio: `InventoryItem`, `InsufficientStockError`, cálculo de faltantes
-- [ ] **`ReserveIngredientsUseCase` con `TransactWriteItems` todo-o-nada** (RN-12, CRITERIO-2.6)
-- [ ] Mapear `ConditionalCheckFailedException` → `InsufficientStockError` y derivar `missing[]`
-- [ ] Consumer `DishCreated` → reserva → `IngredientsReserved` | `IngredientsShortage`
-- [ ] Consumer `IngredientsPurchased` → `ADD quantity` atómico
-- [ ] Consumer `DishFailed` → compensación: devolver ingredientes con `ADD`
-- [ ] Semilla idempotente: 5 unidades de cada uno de los 10 ingredientes (RN-01)
-- [ ] `Dockerfile`
+- [x] Dominio: `InventoryItem`, `InsufficientStockError`, cálculo de faltantes
+- [x] **`ReserveIngredientsUseCase` con `TransactWriteItems` todo-o-nada** (RN-12, CRITERIO-2.6)
+- [x] Mapear `ConditionalCheckFailedException` → `InsufficientStockError` y derivar `missing[]`
+- [x] Consumer `DishCreated` → reserva → `IngredientsReserved` | `IngredientsShortage`
+- [x] Consumer `IngredientsPurchased` → `ADD quantity` atómico
+- [x] Consumer `DishFailed` → compensación: devolver ingredientes con `ADD`
+- [x] Semilla idempotente: 5 unidades de cada uno de los 10 ingredientes (RN-01)
+- [x] `Dockerfile`
 
 #### Servicio `market`
-- [ ] Dominio: entidad `Purchase`, política de reintentos
-- [ ] Puerto `MarketGateway` + `AlegraMarketGateway` (timeout 5 s, circuit breaker)
-- [ ] **Single-flight: releer stock antes de comprar; descartar si ya está cubierto** (CRITERIO-2.7)
-- [ ] Distinguir `quantitySold: 0` (negocio, reencolar) de error HTTP (transporte, reintentar)
-- [ ] Consumer `IngredientsShortage` → compra → `IngredientsPurchased` | `PurchaseFailed`
-- [ ] Registrar TODA compra, exitosa o no (RN-09)
-- [ ] `Dockerfile`
+- [x] Dominio: entidad `Purchase`, política de reintentos
+- [x] Puerto `MarketGateway` + `AlegraMarketGateway` (timeout 5 s, circuit breaker)
+- [x] **Single-flight: releer stock antes de comprar; descartar si ya está cubierto** (CRITERIO-2.7)
+- [x] Distinguir `quantitySold: 0` (negocio, reencolar) de error HTTP (transporte, reintentar)
+- [x] Consumer `IngredientsShortage` → compra → `IngredientsPurchased` | `PurchaseFailed`
+- [x] Registrar TODA compra, exitosa o no (RN-09)
+- [x] `Dockerfile`
 
 #### Servicio `ai-insights`
-- [ ] Puerto `LlmProvider` + `GeminiProvider` + `StubLlmProvider`
-- [ ] **Cálculo determinista de criticidad** `stock / demanda esperada` (RN-14)
-- [ ] Handler `POST /api/v1/ai/briefing` con caché de 60 s
-- [ ] Handler `POST /api/v1/ai/chat` con function calling
-- [ ] Las 5 herramientas de solo lectura: `getInventory`, `getOrdersSummary`, `getPurchaseHistory`, `getRecipes`, `getDishStatus`
-- [ ] Degradación elegante: `503 AI_UNAVAILABLE` sin tumbar el dashboard (CRITERIO-4.4)
-- [ ] API key desde SSM Parameter Store, nunca en el repo
-- [ ] `Dockerfile`
+- [x] Puerto `LlmProvider` + `GeminiProvider` + `StubLlmProvider`
+- [x] **Cálculo determinista de criticidad** `stock / demanda esperada` (RN-14)
+- [x] Handler `POST /api/v1/ai/briefing` con caché de 60 s
+- [x] Handler `POST /api/v1/ai/chat` con function calling
+- [x] Las 5 herramientas de solo lectura: `getInventory`, `getOrdersSummary`, `getPurchaseHistory`, `getRecipes`, `getDishStatus`
+- [x] Degradación elegante: `503 AI_UNAVAILABLE` sin tumbar el dashboard (CRITERIO-4.4)
+- [x] API key desde SSM Parameter Store, nunca en el repo
+- [x] `Dockerfile`
 
 #### Infraestructura (CDK)
-- [ ] `messaging-stack`: topic SNS FIFO + 4 colas FIFO + 4 DLQs (`maxReceiveCount: 3`)
-- [ ] `data-stack`: 5 tablas DynamoDB on-demand con sus GSIs + TTL en `idempotency`
-- [ ] `services-stack`: 5 microservicios, IAM de mínimo privilegio por función, Function URLs
-- [ ] **Lambdas fuera de VPC** (evitar NAT Gateway)
-- [ ] `observability-stack`: alarmas de DLQ, budget de USD 1, retención de logs 7 días
-- [ ] `docker-compose.yml`: LocalStack + Redpanda + los 5 servicios
+- [x] `messaging-stack`: topic SNS FIFO + 4 colas FIFO + 4 DLQs (`maxReceiveCount: 3`)
+- [x] `data-stack`: 5 tablas DynamoDB on-demand con sus GSIs + TTL en `idempotency`
+- [x] `services-stack`: 5 microservicios, IAM de mínimo privilegio por función, Function URLs
+- [x] **Lambdas fuera de VPC** (evitar NAT Gateway)
+- [x] `observability-stack`: alarmas de DLQ, budget de USD 1, retención de logs 7 días
+- [x] `docker-compose.yml`: LocalStack + Redpanda + los 5 servicios
 
 ### Frontend
 
 #### Implementación
-- [ ] `lib/api/`: clientes tipados de `dashboard`, `orders` y `ai` reusando `@restaurant/contracts`
-- [ ] `hooks/use-dashboard.ts` — `refetchInterval: 2000`, `keepPreviousData`, `lastUpdated`
-- [ ] `hooks/use-create-order.ts` — genera `Idempotency-Key`, invalida el dashboard
-- [ ] `hooks/use-ai-briefing.ts` y `hooks/use-ai-chat.ts` con degradación elegante
-- [ ] `OrderButton` a prueba de doble clic (CRITERIO-1.3)
-- [ ] `InventoryGrid`, `DishesInProgress`, `OrdersHistory`, `PurchasesHistory`, `RecipesPanel`
-- [ ] `StatusBadge` con color + ícono + texto (accesibilidad)
-- [ ] `AiBriefingCard` y `AiChatPanel`
-- [ ] `LastUpdated` y `EmptyState` en los 5 bloques
-- [ ] `app/page.tsx` — composición del dashboard, responsive
-- [ ] Copy 100 % en español, sin jerga técnica (CRITERIO-3.1, 3.3)
+- [x] `lib/api/`: clientes tipados de `dashboard`, `orders` y `ai` reusando `@restaurant/contracts`
+- [x] `hooks/use-dashboard.ts` — `refetchInterval: 2000`, `keepPreviousData`, `lastUpdated`
+- [x] `hooks/use-create-order.ts` — genera `Idempotency-Key`, invalida el dashboard
+- [x] `hooks/use-ai-briefing.ts` y `hooks/use-ai-chat.ts` con degradación elegante
+- [x] `OrderButton` a prueba de doble clic (CRITERIO-1.3)
+- [x] `InventoryGrid`, `DishesInProgress`, `OrdersHistory`, `PurchasesHistory`, `RecipesPanel`
+- [x] `StatusBadge` con color + ícono + texto (accesibilidad)
+- [x] `AiBriefingCard` y `AiChatPanel`
+- [x] `LastUpdated` y `EmptyState` en los 5 bloques
+- [x] `app/page.tsx` — composición del dashboard, responsive
+- [x] Copy 100 % en español, sin jerga técnica (CRITERIO-3.1, 3.3)
 
 ### Tests
 
@@ -729,3 +729,4 @@ Sobre común `EventEnvelope<T>`: `{ eventId, eventType, version, occurredAt, cor
 - [ ] Verificar en CI que no existe ningún framework HTTP en el backend
 - [ ] Prueba de usuario con una persona no técnica
 - [ ] Actualizar estado spec: `status: IMPLEMENTED`
+- [ ] `Dockerfile`
