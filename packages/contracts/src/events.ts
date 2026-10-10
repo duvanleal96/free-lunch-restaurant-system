@@ -23,7 +23,16 @@ export type EventType = (typeof EVENT_TYPES)[number];
 
 export const MissingIngredientSchema = z.object({
   ingredient: IngredientSchema,
+  /** Unidades que FALTAN: `required - stock` en el momento en que falló la reserva. */
   quantity: z.number().int().positive(),
+  /**
+   * Unidades que el plato necesita EN TOTAL de este ingrediente.
+   *
+   * Sin este dato el market no puede decidir si una compra previa ya cubrió al plato:
+   * con stock 1 y receta de 2, el faltante es 1 y `stock >= faltante` daría "cubierto"
+   * aunque el plato siga sin poder prepararse. Ver CRITERIO-2.2 y CRITERIO-2.7.
+   */
+  required: z.number().int().positive(),
 });
 export type MissingIngredient = z.infer<typeof MissingIngredientSchema>;
 

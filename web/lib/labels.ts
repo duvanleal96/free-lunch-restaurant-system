@@ -39,6 +39,7 @@ export const ERROR_MESSAGE_ES: Readonly<Record<ErrorCode, string>> = Object.free
   MISSING_IDEMPOTENCY_KEY: 'No se pudo enviar el pedido. Intenta de nuevo.',
   INVALID_BODY: 'No se pudo enviar el pedido. Intenta de nuevo.',
   ORDER_NOT_FOUND: 'No encontramos ese pedido.',
+  NOT_FOUND: 'No encontramos lo que buscabas.',
   AI_UNAVAILABLE: 'El asistente no está disponible en este momento.',
   INTERNAL_ERROR: 'Algo salió mal al procesar la solicitud. Se reintentará automáticamente.',
 });
