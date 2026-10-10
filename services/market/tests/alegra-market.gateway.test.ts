@@ -287,7 +287,7 @@ describe('AlegraMarketGateway', () => {
     // privada que se lanza para 5xx/429/cuerpo inválido. Un timeout o un error de red
     // (`fetch` rechaza con `TimeoutError` / `TypeError`) NO es `TransportError`, así que se
     // intenta una sola vez, contra los 3 intentos que exige CRITERIO-2.4.
-    it.fails('retries a request that exceeds the 5 second timeout up to 3 times', async () => {
+    it('retries a request that exceeds the 5 second timeout up to 3 times', async () => {
       // GIVEN una plaza que no responde antes del timeout de 5 s
       fetchImpl.mockImplementation(async () => {
         throw new DOMException('The operation was aborted due to timeout', 'TimeoutError');
@@ -300,7 +300,7 @@ describe('AlegraMarketGateway', () => {
       expect(fetchImpl).toHaveBeenCalledTimes(3);
     });
 
-    it.fails('retries a connection reset up to 3 times', async () => {
+    it('retries a connection reset up to 3 times', async () => {
       // GIVEN una caída de red (fetch rechaza con TypeError, como hace undici)
       fetchImpl.mockImplementation(async () => {
         throw new TypeError('fetch failed');

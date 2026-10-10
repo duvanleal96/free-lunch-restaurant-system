@@ -64,8 +64,14 @@ export class CreateOrderUseCase {
       await this.idempotency.release(claimKey(idempotencyKey));
     }
 
+    // `create` y `publish` no pueden ser una sola transacción: son dos sistemas
+    // distintos. Si el publish falla, el pedido quedaría persistido sin que nadie lo
+    // vaya a cocinar jamás, y como además liberamos la clave, el reintento del gerente
+    // crearía un pedido NUEVO: un duplicado sobre un fantasma. Por eso compensamos.
+    let persisted = false;
     try {
       await this.orders.create(order.toSnapshot());
+      persisted = true;
       await this.bus.publish({
         envelope: createEvent(
           'OrderPlaced',
@@ -76,6 +82,22 @@ export class CreateOrderUseCase {
         groupId: orderId,
       });
     } catch (error) {
+      if (persisted) {
+        // Best-effort: si la compensación falla, se registra pero NO se enmascara el
+        // error original, que es el que el gerente necesita ver.
+        try {
+          await this.orders.delete(orderId);
+        } catch (compensationError) {
+          this.logger.error('order_compensation_failed', {
+            orderId,
+            idempotencyKey,
+            reason:
+              compensationError instanceof Error
+                ? compensationError.message
+                : String(compensationError),
+          });
+        }
+      }
       await this.idempotency.release(claimKey(idempotencyKey));
       throw error;
     }

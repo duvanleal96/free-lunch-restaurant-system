@@ -22,5 +22,11 @@ export interface OrderRepository {
    */
   incrementOutcome(orderId: string, outcome: DishOutcome, now: string): Promise<OrderSnapshot | null>;
   updateStatus(orderId: string, status: OrderStatus, now: string): Promise<void>;
+  /**
+   * Compensación de la saga de creación: borra un pedido que quedó persistido pero
+   * cuyo `OrderPlaced` nunca llegó a publicarse. Idempotente: borrar algo inexistente
+   * no es un error. Ver `CreateOrderUseCase`.
+   */
+  delete(orderId: string): Promise<void>;
   deleteAll(limit: number): Promise<number>;
 }
