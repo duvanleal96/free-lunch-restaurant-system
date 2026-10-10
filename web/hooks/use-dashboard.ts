@@ -36,7 +36,14 @@ export function useDashboard(): UseDashboardResult {
     placeholderData: keepPreviousData,
     staleTime: 0,
     gcTime: 5 * 60_000,
-    retry: true,
+    // CRITERIO-3.3 pide DOS cosas a la vez: que se muestre un aviso comprensible
+    // Y que el reintento sea automático. Un `retry: true` (infinito) cumple la
+    // segunda pero rompe la primera: la query nunca entra en estado de error, así
+    // que `isError` jamás es true y el aviso no llega a renderizarse nunca.
+    // Con un tope finito la query sí marca error tras ~3 s de fallos -> aparece el
+    // aviso; y el `refetchInterval` de 2 s sigue reintentando solo, sin que el
+    // gerente tenga que hacer nada.
+    retry: 2,
     retryDelay: (attempt) => Math.min(1000 * 2 ** attempt, 10_000),
   });
 

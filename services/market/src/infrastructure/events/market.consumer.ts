@@ -37,7 +37,9 @@ export const handler = createSqsConsumer({
         dishId: payload.dishId,
         orderId: payload.orderId,
         ingredient: missing.ingredient,
-        needed: missing.quantity,
+        // El caso de uso calcula él mismo el faltante releyendo el stock (CRITERIO-2.7),
+        // así que necesita el TOTAL requerido, no el faltante ya calculado por la bodega.
+        needed: missing.required,
         attempt: Math.max(1, attempt),
         causationId: envelope.eventId,
       });
