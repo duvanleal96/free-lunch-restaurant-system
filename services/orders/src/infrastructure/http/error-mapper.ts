@@ -10,6 +10,8 @@ import {
 const STATUS_BY_CODE: Readonly<Record<string, number>> = {
   INVALID_QUANTITY: 400,
   MISSING_IDEMPOTENCY_KEY: 400,
+  // 409: no es culpa del cliente, es simultaneidad. Reintentar resuelve.
+  ORDER_IN_PROGRESS: 409,
   INVALID_BODY: 400,
   ORDER_NOT_FOUND: 404,
 };
