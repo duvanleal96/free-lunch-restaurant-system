@@ -2,7 +2,9 @@
   "name": "free-lunch-restaurant-system",
   "private": true,
   "type": "module",
-  "engines": { "node": ">=22" },
+  "engines": {
+    "node": ">=22"
+  },
   "packageManager": "pnpm@9.12.0",
   "scripts": {
     "build": "pnpm -r build",
@@ -11,7 +13,8 @@
     "lint": "eslint .",
     "typecheck": "tsc -b --noEmit",
     "arch:check": "depcruise --config .dependency-cruiser.cjs services packages",
-    "verify:no-http-framework": "node scripts/verify-no-http-framework.mjs"
+    "verify:no-http-framework": "node scripts/verify-no-http-framework.mjs",
+    "verify:env-contract": "node scripts/verify-env-contract.mjs"
   },
   "devDependencies": {
     "@types/node": "22.7.5",
