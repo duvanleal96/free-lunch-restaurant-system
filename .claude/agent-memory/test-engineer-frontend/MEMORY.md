@@ -1,0 +1,1 @@
+- [Web test setup](project_web_test_setup.md) — web/ layout, Vitest config gotchas, no Bash tool in this agent, known it.fails bug

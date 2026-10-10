@@ -1,0 +1,29 @@
+{
+  "name": "@restaurant/market",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "main": "./build/index.js",
+  "scripts": {
+    "build": "tsc -p tsconfig.json && node ./scripts/bundle.mjs",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "bundle": "node ./scripts/bundle.mjs",
+    "clean": "rm -rf dist build"
+  },
+  "dependencies": {
+    "@aws-sdk/client-dynamodb": "3.675.0",
+    "@aws-sdk/client-sns": "3.675.0",
+    "@aws-sdk/client-sqs": "3.675.0",
+    "@aws-sdk/lib-dynamodb": "3.675.0",
+    "@restaurant/contracts": "workspace:*",
+    "@restaurant/platform": "workspace:*",
+    "zod": "3.23.8"
+  },
+  "devDependencies": {
+    "@types/aws-lambda": "8.10.145",
+    "@types/node": "22.7.5",
+    "esbuild": "0.24.0",
+    "typescript": "5.6.3"
+  },
+  "types": "./build/index.d.ts"
+}

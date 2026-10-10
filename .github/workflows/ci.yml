@@ -1,0 +1,92 @@
+name: CI
+
+on:
+  push: { branches: [main] }
+  pull_request: { branches: [main] }
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  quality:
+    name: Quality gates
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with: { version: 9 }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: pnpm }
+
+      - run: pnpm install --frozen-lockfile
+
+      # Quality gate del reto: ningún framework HTTP en el backend
+      - name: Verificar ausencia de frameworks HTTP
+        run: pnpm verify:no-http-framework
+
+      # Quality gate ADR-0003: el dominio no puede importar infraestructura
+      - name: Verificar frontera hexagonal
+        run: pnpm arch:check
+
+      - name: Typecheck
+        run: pnpm typecheck
+
+      - name: Lint
+        run: pnpm lint
+
+  test:
+    name: Tests
+    runs-on: ubuntu-latest
+    needs: quality
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with: { version: 9 }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+
+      - name: Tests con cobertura
+        run: pnpm test:coverage
+
+      # Quality gate bloqueante: cobertura mínima en lógica de dominio
+      - name: Verificar cobertura >= 80%
+        run: |
+          COV=$(node -p "require('./coverage/coverage-summary.json').total.lines.pct")
+          echo "Cobertura de líneas: $COV%"
+          awk -v c="$COV" 'BEGIN { if (c < 80) { print "✗ Cobertura por debajo del 80% exigido"; exit 1 } }'
+
+  infra:
+    name: Infraestructura
+    runs-on: ubuntu-latest
+    needs: quality
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with: { version: 9 }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: pnpm }
+      - run: pnpm install --frozen-lockfile
+
+      # Guardrail de costo: ningún servicio de pago puede entrar al CDK
+      - name: Verificar servicios AWS prohibidos
+        run: |
+          BANNED="NatGateway ApplicationLoadBalancer DatabaseInstance DatabaseCluster CfnCluster FargateService CfnCacheCluster RestApi WebSocketApi"
+          FOUND=0
+          for s in $BANNED; do
+            if grep -rqw "$s" infra/lib 2>/dev/null; then
+              echo "✗ Servicio prohibido en el CDK: $s (ver docs/DEPLOYMENT.md)"; FOUND=1
+            fi
+          done
+          [ "$FOUND" -eq 0 ] && echo "✔ Sin servicios de pago en la infraestructura"
+          exit $FOUND
+
+      - name: CDK synth
+        run: pnpm --filter infra exec cdk synth --quiet -c alertEmail=ci@example.com
+
+      # Gate de costura: los dos defectos más caros del proyecto no fueron bugs de
+      # lógica, sino nombres que no coincidían entre lo que infra inyecta y lo que
+      # el servicio lee. Ningún test unitario los cruza.
+      - name: Verificar contrato de configuración infra <-> servicios
+        run: pnpm verify:env-contract
