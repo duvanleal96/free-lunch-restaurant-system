@@ -154,3 +154,8 @@ build/
 .next/
 cdk.out/
 *.tsbuildinfo
+
+# Artefactos compilados del CDK
+infra/lib/*.js
+infra/bin/*.js
+infra/**/*.d.ts

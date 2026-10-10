@@ -179,30 +179,26 @@ export class ServicesStack extends Stack {
     });
 
     // -------------------------------------------------------- ai-insights
-    // No posee tabla y NO tiene una sola acción de escritura en toda su política.
-    // Lee las 4 tablas de dominio para las 5 herramientas de solo lectura del copiloto.
+    // CERO acceso a DynamoDB, ni siquiera de lectura. El servicio consume los datos
+    // por la API pública de `orders` (`DASHBOARD_API_URL`), que es lo que exige
+    // database-per-service y lo que su propio puerto `RestaurantDataReader` documenta.
+    //
+    // Antes se le concedía lectura sobre las 4 tablas y se le inyectaban sus nombres:
+    // permisos y configuración que el código nunca usaba. Un permiso que nadie ejerce
+    // es superficie de ataque gratis, y además refuerza CRITERIO-4.5: una inyección de
+    // prompt no puede tocar el inventario porque el permiso sencillamente no existe.
     const aiInsights = new MicroserviceConstruct(this, 'AiInsights', {
       serviceName: 'ai-insights',
-      description: 'Briefing y copiloto del gerente. Solo lectura, sin permisos de escritura',
-      readOnlyTables: [
-        { table: data.ordersTable, reason: 'herramienta getOrdersSummary' },
-        { table: data.dishesTable, reason: 'herramienta getDishStatus' },
-        { table: data.inventoryTable, reason: 'herramienta getInventory' },
-        { table: data.purchasesTable, reason: 'herramienta getPurchaseHistory' },
-      ],
+      description: 'Briefing y copiloto del gerente. Sin acceso directo a datos',
       reservedConcurrency: RESERVED_CONCURRENCY['ai-insights'],
       memorySize: 1024,
       // Gemini puede tardar; CRITERIO-4.1 exige respuesta en < 10 s.
       timeout: Duration.seconds(25),
       environment: {
-        GEMINI_API_KEY_PARAMETER: props.geminiApiKeyParameter,
-        GEMINI_MODEL: 'gemini-2.0-flash',
-        BRIEFING_CACHE_TTL_SECONDS: '60',
-        ORDERS_TABLE: data.ordersTable.tableName,
-        DISHES_TABLE: data.dishesTable.tableName,
-        INVENTORY_TABLE: data.inventoryTable.tableName,
-        PURCHASES_TABLE: data.purchasesTable.tableName,
-        ORDERS_API_BASE_URL: orders.url!.url,
+        GEMINI_API_KEY_PARAM: props.geminiApiKeyParameter,
+        GEMINI_MODEL: 'gemini-2.5-flash',
+        BRIEFING_CACHE_TTL_MS: '60000',
+        DASHBOARD_API_URL: orders.url!.url,
       },
       functionUrl: {
         allowedOrigins: origins,

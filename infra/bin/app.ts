@@ -35,7 +35,7 @@ const dashboardOrigin = (app.node.tryGetContext('dashboardOrigin') as string) ??
 const geminiApiKeyParameter =
   (app.node.tryGetContext('geminiApiKeyParameter') as string) ?? '/free-lunch/gemini/api-key';
 const marketApiBaseUrl =
-  (app.node.tryGetContext('marketApiBaseUrl') as string) ?? 'https://recruitment.alegra.com';
+  (app.node.tryGetContext('marketApiBaseUrl') as string) ?? 'https://recruitment.alegra.com/api/farmers-market';
 
 /**
  * Guardrail de costo: con `--context eventSourcesEnabled=false` los 4 event sources
