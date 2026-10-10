@@ -1,0 +1,114 @@
+# DEPLOYMENT.md — Estrategia de despliegue
+
+Objetivo: **URL pública funcionando con costo facturado USD 0.00.**
+
+---
+
+## 1. Topología
+
+| Componente | Dónde | Costo |
+|---|---|---|
+| 5 microservicios (Lambda) | AWS `us-east-1` | $0 — Always Free |
+| Colas FIFO + DLQ | Amazon SQS | $0 — 1 M req/mes |
+| Topic de eventos | Amazon SNS FIFO | < $0.02 |
+| 5 tablas | DynamoDB on-demand | $0 — 25 GB |
+| API pública | Lambda Function URLs | $0 — sin cargo adicional |
+| Dashboard | Vercel | $0 — Hobby |
+| IA | Google Gemini | $0 — tier gratuito |
+| CI/CD | GitHub Actions | $0 — repos privados: 2.000 min/mes |
+| Secretos | SSM Parameter Store (Standard) | $0 |
+
+**Región `us-east-1`:** menor latencia hacia `recruitment.alegra.com` y la que primero recibe
+funcionalidad nueva. Todo en una sola región — multi-región no aporta nada aquí y complica.
+
+## 2. Servicios prohibidos en este proyecto
+
+Cada uno rompería el objetivo de costo por sí solo. Esta lista se revisa en cada PR que toque `infra/`:
+
+| Servicio | Por qué está vetado |
+|---|---|
+| **NAT Gateway** | ~$32/mes. Las Lambdas van **fuera de VPC** — no la necesitan |
+| **Application Load Balancer** | ~$16/mes. Las Function URLs son gratis |
+| **RDS / Aurora** | Sin free tier permanente |
+| **Amazon MSK** | ~$150/mes ([ADR-0002](adr/0002-bus-de-eventos.md)) |
+| **API Gateway (REST/WS)** | Free tier solo 12 meses ([ADR-0006](adr/0006-realtime-polling.md)) |
+| **ECS / Fargate** | Sin free tier |
+| **ElastiCache** | Sin free tier |
+
+> Las Lambdas **no se despliegan en una VPC**. Es el error de costo más frecuente en proyectos
+> serverless: en cuanto una Lambda entra a una VPC privada y necesita salir a internet
+> (la API de la plaza), exige un NAT Gateway y el costo se dispara.
+
+## 3. Infraestructura como código — AWS CDK
+
+```
+infra/
+├── bin/app.ts
+└── lib/
+    ├── messaging-stack.ts    # SNS FIFO + 4 colas FIFO + DLQs
+    ├── data-stack.ts         # 5 tablas DynamoDB + TTL + GSIs
+    ├── services-stack.ts     # 5 microservicios: Lambdas, IAM, Function URLs
+    └── observability-stack.ts# alarmas, budget, retención de logs
+```
+
+**CDK sobre Serverless Framework** porque es TypeScript real (mismo lenguaje que los servicios),
+no exige registro ni licencia, y permite escribir *constructs* reutilizables: cada microservicio
+se declara con el mismo `MicroserviceConstruct`, lo que fuerza consistencia en IAM, logs y DLQ.
+
+**IAM de mínimo privilegio por función.** No hay un rol compartido: la función de `kitchen`
+no puede tocar la tabla `inventory`. El aislamiento entre microservicios se hace cumplir en
+la infraestructura (ADR-0004).
+
+## 4. Pipeline
+
+```
+push a main
+  └─▶ lint · typecheck · dependency-cruiser (frontera del dominio)
+      └─▶ tests unitarios + integración (DynamoDB Local) · cobertura ≥ 80 %
+          └─▶ verificación anti-framework: falla si aparece express/nest/fastify/koa/hapi
+              └─▶ cdk diff  →  cdk deploy   (OIDC, sin credenciales de larga vida)
+                  └─▶ smoke test contra el despliegue real
+                      └─▶ deploy del frontend en Vercel
+```
+
+**Quality gates bloqueantes:** cobertura < 80 % · violación de la frontera del dominio ·
+aparición de un framework HTTP · fallo del smoke test (dispara rollback).
+
+## 5. Guardrails de costo — se configuran el día 1, no al final
+
+- [ ] **AWS Budget** con alerta por correo en **USD 1.00**
+- [ ] Alarma de facturación en CloudWatch
+- [ ] Retención de logs **7 días** en todos los grupos (por defecto es "para siempre")
+- [ ] `reservedConcurrency` por función — un bucle infinito no puede vaciar el free tier
+- [ ] DynamoDB **on-demand** (sin capacidad provisionada ociosa)
+- [ ] Lambdas **fuera de VPC**
+- [ ] Revisión manual del `cdk diff` en cada PR que toque `infra/`
+
+## 6. Entornos
+
+| Entorno | Dónde | Para qué |
+|---|---|---|
+| **local** | `docker-compose up` → LocalStack + Redpanda + 5 servicios | Desarrollo y tests de integración, sin tocar AWS |
+| **prod** | AWS `us-east-1` | La URL que se entrega |
+
+Sin entorno de staging: no lo justifica un reto de 7 días, y duplicaría el consumo de free tier.
+El `docker-compose` cumple el papel de entorno de verificación previo.
+
+## 7. Operación de la demo
+
+- `POST /admin/reset` devuelve el inventario a 5 unidades por ingrediente y limpia los datos,
+  para que el evaluador encuentre siempre un estado limpio.
+- Datos semilla idempotentes: un redespliegue **no** reinicia el inventario.
+- El sistema no duerme: Lambda no tiene inactividad (a diferencia de los free tiers de
+  Render o Fly.io). La URL responde igual al día 1 que al día 30.
+
+## 8. Checklist de entrega
+
+- [ ] `cdk deploy` reproducible desde cero en una cuenta AWS limpia
+- [ ] URL pública del dashboard, verificada desde una red externa
+- [ ] `POST /admin/reset` funcionando
+- [ ] IA respondiendo con datos reales **en el despliegue**, no solo en local
+- [ ] Budget alarm activa y verificada
+- [ ] Costo facturado confirmado en USD 0.00 en Cost Explorer
+- [ ] Repositorio privado con `scouting@alegra.com` como colaborador
+- [ ] README con arranque local en un solo comando
