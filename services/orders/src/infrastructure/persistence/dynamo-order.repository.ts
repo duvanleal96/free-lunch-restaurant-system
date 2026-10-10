@@ -4,8 +4,7 @@ import {
   PutCommand,
   QueryCommand,
   UpdateCommand,
-  type DynamoDBDocumentClient,
-} from '@aws-sdk/lib-dynamodb';
+  type DynamoDBDocumentClient, DeleteCommand } from '@aws-sdk/lib-dynamodb';
 import type { OrderStatus } from '@restaurant/contracts';
 import { isConditionalCheckFailed } from '@restaurant/platform';
 import { GSI } from '../../config/env.js';
@@ -178,6 +177,11 @@ export class DynamoOrderRepository implements OrderRepository {
    * el GSI `byCreatedAt` y se borra en lotes de 25. La política de IAM del servicio no
    * concede `dynamodb:Scan` a nadie, y esto funciona exactamente con lo que sí concede.
    */
+  /** Compensación de la saga de creación. `DeleteItem` ya es idempotente. */
+  public async delete(orderId: string): Promise<void> {
+    await this.doc.send(new DeleteCommand({ TableName: this.tableName, Key: { orderId } }));
+  }
+
   public async deleteAll(limit: number): Promise<number> {
     const pages = await Promise.all(
       ORDER_STATUSES.map((status) => this.listByStatus(status, limit)),
