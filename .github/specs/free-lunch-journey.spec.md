@@ -117,10 +117,11 @@ CRITERIO-2.1: plato entregado con stock suficiente
 
 ```gherkin
 CRITERIO-2.2: compra automática del faltante
-  Dado que:  la bodega tiene 1 unidad de tomato y la receta requiere 2
+  Dado que:  la bodega tiene 1 unidad de rice y la receta Chicken Rice Bowl requiere 2
   Cuando:    el warehouse intenta la reserva
   Entonces:  la transacción falla con ConditionalCheckFailed
-  Y:         se publica IngredientsShortage con missing = [{ ingredient: "tomato", quantity: 1 }]
+  Y:         se publica IngredientsShortage con
+             missing = [{ ingredient: "rice", quantity: 1, required: 2 }]
   Y:         el market compra SOLO la cantidad faltante en la plaza
   Y:         al recibir quantitySold > 0 se repone el stock con ADD atómico
   Y:         el plato reintenta y se entrega
@@ -416,6 +417,12 @@ Estados: `PENDING → RECIPE_ASSIGNED → AWAITING_INGREDIENTS ⇄ PURCHASING �
 | `loaded-fries` | Loaded Fries | potato ×2, cheese ×1, ketchup ×1 |
 | `lemon-chicken` | Lemon Chicken | chicken ×2, lemon ×1, potato ×1 |
 | `meat-cheese-rice` | Meat & Cheese Rice | meat ×1, rice ×1, cheese ×1, onion ×1 |
+
+> **Reproducibilidad del stock parcial.** Solo `rice`, `potato`, `lettuce` y `chicken`
+> aparecen con cantidad 2 en alguna receta, así que son los únicos con los que se puede
+> provocar el escenario "hay 1, la receta pide 2" (CRITERIO-2.2). Con `tomato`, `meat`,
+> `cheese`, `onion`, `ketchup` o `lemon` el faltante siempre coincide con el total y el
+> caso no se reproduce.
 
 #### Índices / Constraints
 
