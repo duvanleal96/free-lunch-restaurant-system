@@ -25,3 +25,25 @@ export class OrderNotFoundError extends DomainError {
     super(`No existe el pedido ${orderId}`, { orderId });
   }
 }
+
+/**
+ * Dos peticiones simultáneas con la MISMA `Idempotency-Key`: otra ya reclamó la clave
+ * pero su pedido todavía no es visible.
+ *
+ * Antes, la perdedora liberaba una clave que NO era suya y creaba su propio pedido:
+ * el resultado era un duplicado, justo bajo la condición de carrera que la idempotencia
+ * dice proteger (CRITERIO-1.3). Los tests unitarios no lo veían porque ejecutan las
+ * peticiones en secuencia.
+ *
+ * Ahora la perdedora no toca la clave ajena y responde 409: el cliente reintenta y
+ * recibe el pedido de la ganadora.
+ */
+export class OrderInProgressError extends DomainError {
+  public readonly code = 'ORDER_IN_PROGRESS';
+
+  public constructor(public readonly idempotencyKey: string) {
+    super('Ya hay un pedido en curso con esa clave. Reintenta en un momento.', {
+      idempotencyKey,
+    });
+  }
+}

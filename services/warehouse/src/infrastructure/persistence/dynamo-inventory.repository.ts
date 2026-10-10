@@ -19,8 +19,12 @@ import {
   type MissingIngredient,
   type RecipeIngredient,
 } from '@restaurant/contracts';
-import { isConditionalCheckFailed } from '@restaurant/platform';
-import { InsufficientStockError, ReservationAlreadyExistsError } from '../../domain/errors.js';
+import { isConditionalCheckFailed, retry, type RandomSource } from '@restaurant/platform';
+import {
+  InsufficientStockError,
+  InventoryContentionError,
+  ReservationAlreadyExistsError,
+} from '../../domain/errors.js';
 import {
   aggregateIngredients,
   reservationKey,
@@ -34,11 +38,72 @@ const CONDITIONAL_CHECK_FAILED = 'ConditionalCheckFailed';
 /** `ALL_OLD` devuelve el ítem tal como estaba cuando la condición falla: de ahí sale `missing[]`. */
 const ALL_OLD: ReturnValuesOnConditionCheckFailure = 'ALL_OLD';
 
+/**
+ * Códigos de cancelación/throttling que son CONTENCIÓN, no resultado de negocio.
+ *
+ * `TransactionConflict` es el que importa: bajo ráfaga, DynamoDB cancela así cuando dos
+ * transacciones tocan la misma fila a la vez. No dice nada sobre el stock.
+ */
+const TRANSACTION_CONFLICT = 'TransactionConflict';
+const THROTTLING_NAMES = new Set([
+  'ThrottlingException',
+  'ProvisionedThroughputExceededException',
+  'RequestLimitExceeded',
+  'InternalServerError',
+  'ServiceUnavailable',
+]);
+
+const hasTransactionConflict = (error: unknown): boolean =>
+  error instanceof TransactionCanceledException &&
+  (error.CancellationReasons ?? []).some((reason) => reason?.Code === TRANSACTION_CONFLICT);
+
+const isThrottling = (error: unknown): boolean =>
+  THROTTLING_NAMES.has((error as { name?: string } | null)?.name ?? '');
+
+/** Reintentable = contención o throttling. Nunca un error de negocio. */
+const isContention = (error: unknown): boolean =>
+  hasTransactionConflict(error) || isThrottling(error);
+
+/** Reintentos cortos y densos: la contención se resuelve en milisegundos, no en segundos. */
+const CONTENTION_ATTEMPTS = 6;
+const CONTENTION_BACKOFF = {
+  baseDelayMs: 15,
+  maxDelayMs: 400,
+  multiplier: 2,
+  jitterRatio: 1,
+} as const;
+
 export class DynamoInventoryRepository implements InventoryRepository {
   public constructor(
     private readonly doc: DynamoDBDocumentClient,
     private readonly tableName: string,
+    /** Inyectable para que el jitter del backoff sea determinista en los tests. */
+    private readonly random: RandomSource = { next: () => Math.random() },
   ) {}
+
+  /**
+   * Reintenta una operación mientras el fallo sea CONTENCIÓN, nunca si es de negocio.
+   *
+   * `InsufficientStockError` y `ReservationAlreadyExistsError` salen al primer intento:
+   * son respuestas, no fallos. Solo `TransactionConflict` y el throttling se reintentan,
+   * con backoff corto porque la contención se resuelve en milisegundos.
+   *
+   * Si se agotan los intentos lanza `InventoryContentionError`, que el consumer trata
+   * como transitorio y devuelve a la cola sin quemar un `maxReceiveCount`.
+   */
+  private async withContentionRetry<T>(operation: string, run: () => Promise<T>): Promise<T> {
+    try {
+      return await retry(run, {
+        attempts: CONTENTION_ATTEMPTS,
+        policy: CONTENTION_BACKOFF,
+        random: this.random,
+        isRetryable: isContention,
+      });
+    } catch (error) {
+      if (isContention(error)) throw new InventoryContentionError(operation, CONTENTION_ATTEMPTS);
+      throw error;
+    }
+  }
 
   /**
    * RN-12 / CRITERIO-2.6 — reserva todo-o-nada.
@@ -57,6 +122,7 @@ export class DynamoInventoryRepository implements InventoryRepository {
     const items = aggregateIngredients(reservation.items);
     const reservationIndex = items.length;
 
+    await this.withContentionRetry('reserve', async () => {
     try {
       await this.doc.send(
         new TransactWriteCommand({
@@ -96,6 +162,10 @@ export class DynamoInventoryRepository implements InventoryRepository {
       );
     } catch (error) {
       if (!(error instanceof TransactionCanceledException)) throw error;
+
+      // Contención: no dice NADA sobre el stock. Relanzar para que el wrapper reintente.
+      if (hasTransactionConflict(error)) throw error;
+
       const reasons = error.CancellationReasons ?? [];
 
       if (reasons[reservationIndex]?.Code === CONDITIONAL_CHECK_FAILED) {
@@ -106,6 +176,7 @@ export class DynamoInventoryRepository implements InventoryRepository {
       if (missing.length === 0) throw error;
       throw new InsufficientStockError(reservation.dishId, missing);
     }
+    });
   }
 
   /** Traduce `CancellationReasons` a la lista exacta de faltantes (nota 2 de la spec). */
@@ -126,7 +197,12 @@ export class DynamoInventoryRepository implements InventoryRepository {
     });
   }
 
+  /**
+   * Reposición tras una compra YA PAGADA a la plaza. Si este mensaje muere, se pierde
+   * el dinero y el stock nunca se repone: por eso reintenta ante throttling.
+   */
   public async restock(ingredient: Ingredient, quantity: number, now: string): Promise<void> {
+    await this.withContentionRetry('restock', async () => {
     await this.doc.send(
       new UpdateCommand({
         TableName: this.tableName,
@@ -136,12 +212,14 @@ export class DynamoInventoryRepository implements InventoryRepository {
         ExpressionAttributeValues: { ':bought': quantity, ':now': now },
       }),
     );
+    });
   }
 
   public async compensate(dishId: string, now: string): Promise<readonly RecipeIngredient[]> {
     const reservation = await this.findReservation(dishId);
     if (!reservation) return [];
 
+    return this.withContentionRetry('compensate', async () => {
     try {
       await this.doc.send(
         new TransactWriteCommand({
@@ -165,11 +243,23 @@ export class DynamoInventoryRepository implements InventoryRepository {
         }),
       );
     } catch (error) {
-      // Otro consumer compensó primero: la reserva ya no existe y no hay nada que hacer.
-      if (error instanceof TransactionCanceledException) return [];
+      if (!(error instanceof TransactionCanceledException)) throw error;
+
+      // Contención: relanzar para que el wrapper reintente.
+      if (hasTransactionConflict(error)) throw error;
+
+      // Solo el `Delete` con la condición fallida significa "otro consumer ya compensó".
+      // Antes se tragaba CUALQUIER cancelación y se devolvía [] como si todo hubiera ido
+      // bien: eso fugaba inventario en silencio, porque los ingredientes nunca volvían
+      // y nadie se enteraba. Cualquier otra cancelación se propaga.
+      const reasons = error.CancellationReasons ?? [];
+      const deleteIndex = reservation.items.length;
+      if (reasons[deleteIndex]?.Code === CONDITIONAL_CHECK_FAILED) return [];
+
       throw error;
     }
     return reservation.items;
+    });
   }
 
   public async findReservation(dishId: string): Promise<Reservation | null> {

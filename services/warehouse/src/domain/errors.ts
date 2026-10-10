@@ -35,3 +35,29 @@ export class ReservationAlreadyExistsError extends DomainError {
     super(`El plato ${dishId} ya tenía sus ingredientes reservados`, { dishId });
   }
 }
+
+/**
+ * Contención sostenida sobre las mismas filas de inventario.
+ *
+ * Bajo ráfaga, DynamoDB cancela las transacciones con `TransactionConflict`, NO con
+ * `ConditionalCheckFailed`. Es un fallo **transitorio**: no significa que falte stock
+ * ni que el plato esté mal, solo que otra transacción tocó la misma fila a la vez.
+ *
+ * Tratarlo como un error técnico cualquiera era la única vía por la que un plato podía
+ * acabar en la DLQ, porque RN-08 impide que la falta de stock llegue ahí. El repositorio
+ * reintenta con backoff; si aun así no cede, se lanza este error para que el consumer
+ * devuelva el mensaje a la cola SIN consumir un intento de `maxReceiveCount`.
+ */
+export class InventoryContentionError extends DomainError {
+  public readonly code = 'INVENTORY_CONTENTION';
+
+  public constructor(
+    public readonly operation: string,
+    public readonly attempts: number,
+  ) {
+    super(
+      `Contención sostenida en el inventario durante '${operation}' tras ${attempts} intentos`,
+      { operation, attempts },
+    );
+  }
+}
