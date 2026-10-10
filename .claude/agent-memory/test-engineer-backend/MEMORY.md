@@ -1,0 +1,1 @@
+- [Backend test suite layout and pinned bugs](project_backend_test_suite.md) — where tests live, vi.mock pattern for consumers, `it.fails` bug markers

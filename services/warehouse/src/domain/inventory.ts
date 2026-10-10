@@ -32,7 +32,9 @@ export const computeMissing = (
   required.flatMap((item) => {
     const stock = available.get(item.ingredient) ?? 0;
     const shortfall = item.quantity - stock;
-    return shortfall > 0 ? [{ ingredient: item.ingredient, quantity: shortfall }] : [];
+    return shortfall > 0
+      ? [{ ingredient: item.ingredient, quantity: shortfall, required: item.quantity }]
+      : [];
   });
 
 /** Suma cantidades repetidas: una transacción de DynamoDB no admite la misma clave dos veces. */

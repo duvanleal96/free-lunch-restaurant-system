@@ -120,7 +120,9 @@ export class DynamoInventoryRepository implements InventoryRepository {
         ? Number((unmarshall(reason.Item) as { quantity?: unknown }).quantity ?? 0)
         : 0;
       const shortfall = item.quantity - (Number.isFinite(available) ? available : 0);
-      return shortfall > 0 ? [{ ingredient: item.ingredient, quantity: shortfall }] : [];
+      return shortfall > 0
+        ? [{ ingredient: item.ingredient, quantity: shortfall, required: item.quantity }]
+        : [];
     });
   }
 
