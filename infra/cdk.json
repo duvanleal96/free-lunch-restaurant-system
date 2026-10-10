@@ -18,7 +18,7 @@
     "alertEmail": "CHANGE_ME@example.com",
     "dashboardOrigin": "*",
     "geminiApiKeyParameter": "/free-lunch/gemini/api-key",
-    "marketApiBaseUrl": "https://recruitment.alegra.com",
+    "marketApiBaseUrl": "https://recruitment.alegra.com/api/farmers-market",
     "eventSourcesEnabled": "true",
     "@aws-cdk/aws-lambda:recognizeLayerVersion": true,
     "@aws-cdk/core:checkSecretUsage": true,

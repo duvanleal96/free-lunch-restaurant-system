@@ -83,4 +83,10 @@ jobs:
           exit $FOUND
 
       - name: CDK synth
-        run: pnpm --filter infra exec cdk synth --quiet
+        run: pnpm --filter infra exec cdk synth --quiet -c alertEmail=ci@example.com
+
+      # Gate de costura: los dos defectos más caros del proyecto no fueron bugs de
+      # lógica, sino nombres que no coincidían entre lo que infra inyecta y lo que
+      # el servicio lee. Ningún test unitario los cruza.
+      - name: Verificar contrato de configuración infra <-> servicios
+        run: pnpm verify:env-contract

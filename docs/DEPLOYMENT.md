@@ -11,12 +11,24 @@ Objetivo: **URL pública funcionando con costo facturado USD 0.00.**
 | 5 microservicios (Lambda) | AWS `us-east-1` | $0 — Always Free |
 | Colas FIFO + DLQ | Amazon SQS | ~$0.80 — ver nota abajo |
 | Topic de eventos | Amazon SNS FIFO | < $0.02 |
-| 5 tablas | DynamoDB on-demand | $0 — 25 GB |
+| 5 tablas | DynamoDB on-demand | ~$0.02–0.15 — ver nota |
 | API pública | Lambda Function URLs | $0 — sin cargo adicional |
 | Dashboard | Vercel | $0 — Hobby |
 | IA | Google Gemini | $0 — tier gratuito |
 | CI/CD | GitHub Actions | $0 — repos privados: 2.000 min/mes |
 | Secretos | SSM Parameter Store (Standard) | $0 |
+
+> ### ⚠️ Corrección: DynamoDB on-demand no entra en el Always Free por request
+>
+> Este documento daba DynamoDB en $0.00. **Es inexacto.** El Always Free cubre 25 GB de
+> **almacenamiento**, y las 25 RCU/WCU gratuitas aplican a capacidad **aprovisionada**, no
+> al modo on-demand que usa este proyecto. En on-demand **se cobra desde la primera
+> request de lectura o escritura**.
+>
+> A volumen de demo son centavos, pero junto con el long-polling de SQS es el costo que
+> más fácilmente se acerca a la alarma de USD 1.00 si se abusa de las pruebas de carga.
+> Por eso `docs/output/qa/performance-strategy.md` acota `burst-500` a 2-3 ejecuciones
+> al mes.
 
 > ### ⚠️ Corrección: SQS no sale gratis, y no por el tráfico
 >
