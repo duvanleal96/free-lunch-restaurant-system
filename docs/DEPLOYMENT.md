@@ -9,7 +9,7 @@ Objetivo: **URL pública funcionando con costo facturado USD 0.00.**
 | Componente | Dónde | Costo |
 |---|---|---|
 | 5 microservicios (Lambda) | AWS `us-east-1` | $0 — Always Free |
-| Colas FIFO + DLQ | Amazon SQS | $0 — 1 M req/mes |
+| Colas FIFO + DLQ | Amazon SQS | ~$0.80 — ver nota abajo |
 | Topic de eventos | Amazon SNS FIFO | < $0.02 |
 | 5 tablas | DynamoDB on-demand | $0 — 25 GB |
 | API pública | Lambda Function URLs | $0 — sin cargo adicional |
@@ -17,6 +17,27 @@ Objetivo: **URL pública funcionando con costo facturado USD 0.00.**
 | IA | Google Gemini | $0 — tier gratuito |
 | CI/CD | GitHub Actions | $0 — repos privados: 2.000 min/mes |
 | Secretos | SSM Parameter Store (Standard) | $0 |
+
+> ### ⚠️ Corrección: SQS no sale gratis, y no por el tráfico
+>
+> La estimación inicial de este documento daba SQS en $0.00 asumiendo que solo contaba el
+> tráfico real. **Es incorrecto.** Un *event source mapping* de Lambda mantiene ~5 long-polls
+> permanentes de 20 s por cola, **aunque no llegue un solo mensaje**:
+>
+> ```
+> 5 pollers × 3 polls/min × 60 × 24 × 30  =   648.000 ReceiveMessage/mes por cola
+> × 4 colas                               = 2.592.000
+> Always Free cubre                       = 1.000.000
+> Exceso facturable 1.592.000 × $0.50/M   =      $0.80/mes
+> ```
+>
+> Es el mayor costo del sistema y el único que roza el presupuesto. **El costo real de
+> serverless no es el tráfico: es estar encendido.**
+>
+> **Mitigación sin tocar código:** `cdk deploy --context eventSourcesEnabled=false` deja los
+> event sources creados pero apagados. Entre demos la cuenta queda en **$0.00 exacto**, y la
+> API pública y el dashboard siguen respondiendo; solo se pausa el consumo de eventos.
+> Se reenciende con `--context eventSourcesEnabled=true`.
 
 **Región `us-east-1`:** menor latencia hacia `recruitment.alegra.com` y la que primero recibe
 funcionalidad nueva. Todo en una sola región — multi-región no aporta nada aquí y complica.
