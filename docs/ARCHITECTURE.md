@@ -152,8 +152,12 @@ ya se hubiera descontado.
 
 - **Logs** JSON estructurados con `correlationId`, `causationId`, `dishId`, `service`.
   Retención 7 días (control de costo).
-- **Métricas** (CloudWatch EMF, sin costo adicional): platos por estado, p95 de entrega,
-  tasa de acierto de compras, profundidad de DLQ, `ConditionalCheckFailed` por ingrediente.
+- **Métricas.** ⚠️ **Pendiente de implementar.** El diseño contempla CloudWatch EMF para
+  platos por estado, p95 de entrega, tasa de acierto de compras y `ConditionalCheckFailed`
+  por ingrediente, pero **el código todavía no las emite**. Hoy esos valores solo se obtienen
+  con consultas de Logs Insights sobre los logs estructurados (ver
+  `docs/output/qa/performance-strategy.md`). La profundidad de colas y DLQ sí está disponible:
+  son métricas nativas de SQS.
 - **Alarmas:** profundidad de DLQ > 0 · errores de Lambda > 1 % · presupuesto > USD 1.
 - **Trazas:** AWS X-Ray en modo muestreo.
 
