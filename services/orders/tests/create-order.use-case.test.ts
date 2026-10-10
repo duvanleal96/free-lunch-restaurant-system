@@ -274,7 +274,7 @@ describe('CreateOrderUseCase', () => {
     // HALLAZGO (ver informe): `create` y `publish` no son atómicos. Si publicar falla, el
     // pedido ya está guardado como PENDING pero nadie lo procesará jamás, y el reintento del
     // gerente (clave liberada) crea OTRO pedido: queda un pedido fantasma en el dashboard.
-    it.fails('a failed publish leaves no orphan order behind', async () => {
+    it('a failed publish leaves no orphan order behind', async () => {
       // GIVEN un bus caído
       const broken: EventBus = {
         publish: () => Promise.reject(new Error('sns down')),

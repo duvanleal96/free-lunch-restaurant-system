@@ -83,6 +83,10 @@ export class InMemoryOrderRepository implements OrderRepository {
     if (current) this.orders.set(orderId, { ...current, status, updatedAt: now });
   }
 
+  public async delete(orderId: string): Promise<void> {
+    this.orders.delete(orderId);
+  }
+
   public async deleteAll(_limit: number): Promise<number> {
     const count = this.orders.size;
     this.orders.clear();

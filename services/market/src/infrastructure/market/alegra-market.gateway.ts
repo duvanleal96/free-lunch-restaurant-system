@@ -28,6 +28,43 @@ class TransportError extends Error {
   }
 }
 
+/** Códigos de error de red de Node que merecen reintento. */
+const TRANSIENT_NETWORK_CODES = new Set([
+  'ECONNRESET', 'ECONNREFUSED', 'ETIMEDOUT', 'ENOTFOUND', 'EAI_AGAIN', 'EPIPE', 'ECONNABORTED',
+]);
+
+const errorCodeOf = (error: unknown): string | undefined => {
+  const candidate = error as { code?: unknown; cause?: { code?: unknown } } | null;
+  const code = candidate?.code ?? candidate?.cause?.code;
+  return typeof code === 'string' ? code : undefined;
+};
+
+/**
+ * CRITERIO-2.4 — qué merece reintento.
+ *
+ * No basta con `instanceof TransportError`: esa clase solo cubre los 5xx, el 429 y
+ * un cuerpo inválido, que son los casos en los que la plaza SÍ respondió. Los dos
+ * fallos más probables en producción ni siquiera llegan a producir una respuesta:
+ *
+ *  · **Timeout** — `AbortSignal.timeout` hace que `fetch` rechace con una
+ *    `DOMException` llamada `TimeoutError` (o `AbortError` en runtimes antiguos).
+ *  · **Caída de red** — por especificación, `fetch` solo rechaza con `TypeError`
+ *    cuando falla la red; undici añade el código real en `cause.code`.
+ *
+ * Dejarlos fuera significaba un único intento en vez de tres, justo cuando más
+ * falta hacen los reintentos.
+ */
+const isRetryableFailure = (error: unknown): boolean => {
+  if (error instanceof TransportError) return true;
+  if (error instanceof Error && (error.name === 'TimeoutError' || error.name === 'AbortError')) {
+    return true;
+  }
+  const code = errorCodeOf(error);
+  if (code !== undefined && TRANSIENT_NETWORK_CODES.has(code)) return true;
+  // `fetch` reserva `TypeError` para los fallos de red (WHATWG Fetch, §fetch method).
+  return error instanceof TypeError;
+};
+
 /**
  * Adaptador HTTP de la plaza de mercado.
  *
@@ -88,7 +125,7 @@ export class AlegraMarketGateway implements MarketGateway {
         {
           attempts: this.options.maxAttempts,
           random: this.random,
-          isRetryable: (error) => error instanceof TransportError,
+          isRetryable: isRetryableFailure,
           onRetry: (attempt, delayMs) => {
             this.logger.warn('market_retry', { ingredient, attempt, delayMs });
           },
