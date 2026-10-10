@@ -49,7 +49,12 @@ export class InMemoryInventoryRepository implements InventoryRepository {
 
     for (const item of items) {
       const current = this.stock.get(item.ingredient);
-      if (!current) throw new InsufficientStockError(reservation.dishId, [item]);
+      // Ingrediente ausente de la bodega: stock 0, así que falta la receta entera.
+      if (!current) {
+        throw new InsufficientStockError(reservation.dishId, [
+          { ingredient: item.ingredient, quantity: item.quantity, required: item.quantity },
+        ]);
+      }
       this.stock.set(item.ingredient, {
         ...current,
         quantity: current.quantity - item.quantity,
