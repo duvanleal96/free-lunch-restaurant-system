@@ -61,7 +61,7 @@ const build = () => {
   const retryScheduler = new SqsVisibilityRetryScheduler(sqs, env.INBOUND_QUEUE_URL);
 
   const orders = new DynamoOrderRepository(doc, env.ORDERS_TABLE);
-  const dishes = new DynamoDishReadRepository(doc, env.DISHES_TABLE);
+  const dishes = new DynamoDishReadRepository(doc, env.DISHES_TABLE, logger);
   const inventory = new DynamoInventoryReadRepository(doc, env.INVENTORY_TABLE);
   const purchases = new DynamoPurchaseReadRepository(doc, env.PURCHASES_TABLE);
   const resetGateway = new DynamoDemoResetGateway(doc, env.INVENTORY_TABLE);

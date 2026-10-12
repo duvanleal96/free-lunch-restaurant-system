@@ -37,6 +37,8 @@ export const deliveryDurationsMs = (samples: readonly DeliveredSample[]): number
 export interface DashboardInput {
   readonly inventory: readonly InventoryItemResponse[];
   readonly dishesInProgress: readonly DishResponse[];
+  /** Recuento real, independiente del truncado de `dishesInProgress`. */
+  readonly inProgressCount?: number;
   readonly recentOrders: readonly OrderResponse[];
   readonly recentPurchases: readonly PurchaseResponse[];
   readonly deliveredSamples: readonly DeliveredSample[];
@@ -59,7 +61,10 @@ export const assembleDashboard = (input: DashboardInput): DashboardResponse => (
   })),
   stats: {
     totalDelivered: input.recentOrders.reduce((sum, order) => sum + order.deliveredCount, 0),
-    totalInProgress: input.dishesInProgress.length,
+    // `dishesInProgress` viene TRUNCADO por los límites del tablero, así que su longitud
+    // no es un recuento: con 28 platos en curso mostraba 12 y parecía que el sistema se
+    // había atascado. El recuento real llega aparte.
+    totalInProgress: input.inProgressCount ?? input.dishesInProgress.length,
     totalFailed: input.recentOrders.reduce((sum, order) => sum + order.failedCount, 0),
     p95DeliveryMs: percentile95(deliveryDurationsMs(input.deliveredSamples)),
   },
