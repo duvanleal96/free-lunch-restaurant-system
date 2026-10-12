@@ -10,6 +10,7 @@
     "dev": "bash scripts/dev.sh",
     "dev:stop": "docker compose down",
     "dev:reset": "docker compose down -v && docker compose up -d --build",
+    "clean": "bash scripts/clean.sh",
     "build": "pnpm -r build",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
