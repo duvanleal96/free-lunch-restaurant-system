@@ -117,8 +117,6 @@ services:
       context: .
       dockerfile: services/orders/Dockerfile
     container_name: free-lunch-orders
-    ports:
-      - "3001:3000"
     environment:
       <<: [*aws-local, *tables, *bus]
       SERVICE_NAME: orders
@@ -164,7 +162,7 @@ services:
       SERVICE_NAME: market
       LOG_LEVEL: debug
       INBOUND_QUEUE_URL: http://localstack:4566/000000000000/free-lunch-ingredient-purchase.fifo
-      MARKET_API_BASE_URL: ${MARKET_API_BASE_URL:-https://recruitment.alegra.com}
+      MARKET_API_BASE_URL: ${MARKET_API_BASE_URL:-https://recruitment.alegra.com/api/farmers-market}
       MARKET_TIMEOUT_MS: "5000"
       MARKET_MAX_RETRIES: "3"
       MARKET_CIRCUIT_BREAKER_MS: "30000"
@@ -176,8 +174,6 @@ services:
       context: .
       dockerfile: services/ai-insights/Dockerfile
     container_name: free-lunch-ai-insights
-    ports:
-      - "3005:3000"
     environment:
       <<: [*aws-local, *tables, *bus]
       SERVICE_NAME: ai-insights
@@ -185,10 +181,58 @@ services:
       LOG_LEVEL: debug
       # Sin API key el proveedor degrada a StubLlmProvider (CRITERIO-4.4).
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
-      GEMINI_API_KEY_PARAMETER: /free-lunch/gemini/api-key
-      GEMINI_MODEL: gemini-2.0-flash
-      BRIEFING_CACHE_TTL_SECONDS: "60"
-      ORDERS_API_BASE_URL: http://orders:3000
+      GEMINI_API_KEY_PARAM: /free-lunch/gemini/api-key
+      GEMINI_MODEL: gemini-2.5-flash
+      BRIEFING_CACHE_TTL_MS: "60000"
+      DASHBOARD_API_URL: http://orders:3000
+
+
+  # --------------------------------------------------- local-gateway (solo dev)
+  # Los microservicios corren con la imagen oficial de Lambda, cuyo emulador habla el
+  # protocolo de invocación en el 8080, NO REST. Sin esta pasarela `docker compose up`
+  # levanta el sistema pero no hay forma de ejercitarlo con curl ni de apuntarle el
+  # tablero. En AWS no existe: ahí esa función la cumplen las Function URLs.
+  local-gateway:
+    build:
+      context: .
+      dockerfile: tools/local-gateway/Dockerfile
+    container_name: free-lunch-gateway
+    networks: [free-lunch]
+    ports:
+      - "${GATEWAY_PORT:-4000}:3000"
+    environment:
+      PORT: "3000"
+      ORDERS_TARGET: http://orders:8080
+      AI_TARGET: http://ai-insights:8080
+    depends_on:
+      - orders
+      - ai-insights
+
+
+  # ---------------------------------------------------- local-poller (solo dev)
+  # En AWS es Lambda quien sondea SQS e invoca al consumer. Con el emulador local no
+  # hay nadie que lo haga: sin este proceso los eventos se acumulan en las colas, los
+  # pedidos se aceptan y NINGÚN plato se prepara.
+  local-poller:
+    build:
+      context: .
+      dockerfile: tools/local-poller/Dockerfile
+    container_name: free-lunch-poller
+    networks: [free-lunch]
+    environment:
+      AWS_ENDPOINT_URL: http://localstack:4566
+      AWS_REGION: us-east-1
+    depends_on:
+      localstack:
+        condition: service_healthy
+      kitchen:
+        condition: service_started
+      warehouse:
+        condition: service_started
+      market:
+        condition: service_started
+      orders:
+        condition: service_started
 
 networks:
   free-lunch:

@@ -41,7 +41,7 @@ awslocal dynamodb create-table --table-name "${PREFIX}-dishes" \
   --billing-mode PAY_PER_REQUEST \
   --global-secondary-indexes \
       '[{"IndexName":"byOrder","KeySchema":[{"AttributeName":"orderId","KeyType":"HASH"},{"AttributeName":"createdAt","KeyType":"RANGE"}],"Projection":{"ProjectionType":"ALL"}},
-        {"IndexName":"byStatus","KeySchema":[{"AttributeName":"status","KeyType":"HASH"},{"AttributeName":"updatedAt","KeyType":"RANGE"}],"Projection":{"ProjectionType":"INCLUDE","NonKeyAttributes":["orderId","recipeId"]}}]' \
+        {"IndexName":"byStatus","KeySchema":[{"AttributeName":"status","KeyType":"HASH"},{"AttributeName":"updatedAt","KeyType":"RANGE"}],"Projection":{"ProjectionType":"INCLUDE","NonKeyAttributes":["orderId","recipeId","createdAt","deliveredAt"]}}]' \
   >/dev/null 2>&1 || echo "    dishes ya existe"
 
 awslocal dynamodb create-table --table-name "${PREFIX}-inventory" \

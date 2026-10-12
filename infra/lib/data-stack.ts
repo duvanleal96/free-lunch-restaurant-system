@@ -101,7 +101,10 @@ export class DataStack extends Stack {
       partitionKey: { name: 'status', type: dynamodb.AttributeType.STRING },
       sortKey: { name: 'updatedAt', type: dynamodb.AttributeType.STRING },
       projectionType: dynamodb.ProjectionType.INCLUDE,
-      nonKeyAttributes: ['orderId', 'recipeId'],
+      // `createdAt` y `deliveredAt` NO son opcionales: sin ellas `sampleDelivered`
+      // falla con ValidationException al calcular el p95 de entrega del dashboard.
+      // La proyección sigue siendo mínima: 4 atributos, no la tabla entera.
+      nonKeyAttributes: ['orderId', 'recipeId', 'createdAt', 'deliveredAt'],
     });
 
     // ------------------------------------------------------------- inventory

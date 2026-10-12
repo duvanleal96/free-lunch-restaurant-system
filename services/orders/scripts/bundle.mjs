@@ -6,7 +6,9 @@ import { build } from 'esbuild';
 
 await build({
   entryPoints: ['src/lambda.ts'],
-  outfile: 'dist/index.js',
+  // `.mjs` NO es cosmético: Lambda carga un `.js` como CommonJS, y como el bundle es
+  // ESM fallaría con `Runtime.UserCodeSyntaxError` en el primer arranque.
+  outfile: 'dist/index.mjs',
   bundle: true,
   platform: 'node',
   target: 'node22',
