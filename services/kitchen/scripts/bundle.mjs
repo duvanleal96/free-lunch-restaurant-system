@@ -21,4 +21,4 @@ await build({
   },
 });
 
-console.log('✔ dist/index.js listo');
+console.log('✔ dist/index.mjs listo');

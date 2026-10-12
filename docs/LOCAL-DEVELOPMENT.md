@@ -20,8 +20,27 @@ tocar la API real de la plaza de mercado.
 
 ```bash
 pnpm install
-cp .env.example .env          # opcional: solo si vas a usar la IA
-docker compose up -d --build  # tarda ~2 min la primera vez
+cp .env.example .env    # opcional: solo si vas a usar la IA
+pnpm dev                # un solo comando levanta todo
+```
+
+`pnpm dev` hace cuatro cosas en orden: levanta los contenedores, espera a que la API
+responda, limpia la caché de Next y arranca el tablero apuntando a la API real.
+
+Ese último punto importa: `web/.env.local` puede traer `NEXT_PUBLIC_USE_MOCK=true`, que
+forzaría el modo demostración aunque el backend esté vivo. El script lo sobrescribe.
+
+| Comando | Qué hace |
+|---|---|
+| `pnpm dev` | Levanta todo |
+| `pnpm dev:stop` | Detiene los contenedores |
+| `pnpm dev:reset` | Borra volúmenes y empieza de cero |
+
+Si prefieres hacerlo a mano:
+
+```bash
+docker compose up -d --build
+curl http://localhost:4000/health
 ```
 
 Cuando termine:
@@ -162,4 +181,7 @@ plaza, la idempotencia, las compras, la degradación de la IA— sí se ejercita
 | Los pedidos se aceptan pero nada se prepara | `local-poller` caído | `docker compose logs local-poller` |
 | `Runtime.UserCodeSyntaxError` | Bundle `.js` en vez de `.mjs` | `pnpm -r build` y reconstruir imágenes |
 | La IA responde 503 | Sin `GEMINI_API_KEY` | Es el comportamiento correcto (CRITERIO-4.4) |
-| Cambios en tablas o colas sin efecto | LocalStack conserva el estado | `docker compose down -v && docker compose up -d` |
+| Cambios en tablas o colas sin efecto | LocalStack conserva el estado | `pnpm dev:reset` |
+| `__webpack_modules__[moduleId] is not a function` | Caché de Next obsoleta tras recompilar los paquetes compartidos | `pnpm dev` la limpia sola |
+| 502 con varias peticiones a la vez | El emulador de Lambda es monoinstancia y revienta con concurrencia | Ya mitigado: la pasarela encola por destino |
+| Un cambio en el código no surte efecto en el contenedor | `--force-recreate` NO reconstruye la imagen | `docker compose build <servicio>` y revisa que no falle |
