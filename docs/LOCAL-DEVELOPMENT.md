@@ -37,6 +37,11 @@ forzaría el modo demostración aunque el backend esté vivo. El script lo sobre
 | `pnpm dev:reset` | Borra volúmenes y empieza de cero |
 | `pnpm clean` | Borra cachés de build (`.next`, `dist`, `cdk.out`) |
 
+> **Los comandos funcionan desde cualquier carpeta del repositorio.** Si ves
+> `ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL  Command "clean" not found`, estás en un
+> subdirectorio con una versión antigua del repo: usa `pnpm -w clean`, que siempre
+> ejecuta en la raíz del workspace.
+
 > **Regla práctica:** si ejecutas `pnpm -r build` con el tablero corriendo, después
 > necesitas `pnpm clean`. El tablero importa `packages/contracts` desde el código
 > fuente, así que recompilarlo en caliente deja a Next con un manifiesto roto.
