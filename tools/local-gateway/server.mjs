@@ -48,6 +48,48 @@ const toLambdaEvent = (req, rawPath, rawQueryString, body) => ({
   isBase64Encoded: false,
 });
 
+/**
+ * Serialización por destino.
+ *
+ * El Runtime Interface Emulator de Lambda es MONOINSTANCIA: ante dos invocaciones
+ * concurrentes revienta con `panic: invalid memory address or nil pointer dereference`
+ * y devuelve 502. Es una herramienta de desarrollo, no un runtime de producción.
+ *
+ * En AWS esto no existe —Lambda escala horizontalmente— pero en local colisionan el
+ * polling del tablero cada 2 s, el servicio de IA pidiendo el dashboard y el poller
+ * invocando consumers. Encolar por destino hace que el entorno local se comporte como
+ * se espera, sin tocar una línea del código de producción.
+ */
+const queues = new Map();
+
+const serialize = (target, task) => {
+  const previous = queues.get(target) ?? Promise.resolve();
+  const next = previous.then(task, task);
+  // La cola no debe romperse si una tarea falla.
+  queues.set(target, next.then(() => undefined, () => undefined));
+  return next;
+};
+
+/** El emulador se recupera tras el panic, así que un reintento inmediato suele bastar. */
+const invokeWithRetry = async (target, event, attempts = 3) => {
+  let lastError;
+  for (let attempt = 1; attempt <= attempts; attempt += 1) {
+    try {
+      const upstream = await fetch(target + INVOKE_PATH, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(event),
+        signal: AbortSignal.timeout(30_000),
+      });
+      return await upstream.json();
+    } catch (error) {
+      lastError = error;
+      if (attempt < attempts) await new Promise((r) => setTimeout(r, 120 * attempt));
+    }
+  }
+  throw lastError;
+};
+
 const readBody = (req) =>
   new Promise((resolve, reject) => {
     const chunks = [];
@@ -81,13 +123,7 @@ const server = createServer(async (req, res) => {
     const body = await readBody(req);
     const event = toLambdaEvent(req, url.pathname, url.search.replace(/^\?/, ''), body);
 
-    const upstream = await fetch(target + INVOKE_PATH, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify(event),
-      signal: AbortSignal.timeout(30_000),
-    });
-    const result = await upstream.json();
+    const result = await serialize(target, () => invokeWithRetry(target, event));
 
     // Un error del propio runtime llega con esta forma, no como respuesta HTTP.
     if (result?.errorType) {
