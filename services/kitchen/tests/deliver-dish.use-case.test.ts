@@ -94,7 +94,7 @@ describe('DeliverDishUseCase', () => {
     });
   });
 
-  it('publishes DishDelivered grouped by orderId so the order counters serialise', async () => {
+  it('publishes DishDelivered grouped by dishId so the order counters do not serialise', async () => {
     // GIVEN un plato esperando ingredientes
     const dishes = new InMemoryDishRepository();
     await dishes.createMany([snapshot()]);
@@ -104,7 +104,7 @@ describe('DeliverDishUseCase', () => {
     await useCase.execute(deliverInput);
 
     // THEN DishDelivered lleva MessageGroupId = orderId
-    expect(bus.ofType('DishDelivered').map((m) => m.groupId)).toEqual(['order-1']);
+    expect(bus.ofType('DishDelivered').map((m) => m.groupId)).toEqual(['dish-1']);
   });
 
   it('returns true when the dish was delivered by this call', async () => {

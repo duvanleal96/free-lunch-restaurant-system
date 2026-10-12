@@ -70,7 +70,16 @@ export class DeliverDishUseCase {
         { clock: this.clock, ids: this.ids },
       ),
       // `orderId`: los contadores de un mismo pedido se serializan entre sí (ADR-0002).
-      groupId: input.orderId,
+      // El grupo es el PLATO, no el pedido.
+      //
+      // Con `orderId` los 100 platos de un mismo pedido caían en un único grupo FIFO, y
+      // SQS entrega un mensaje en vuelo por grupo: los 100 incrementos se serializaban
+      // y el tablero se quedaba clavado minutos con los platos ya entregados.
+      //
+      // Serializar aquí nunca hizo falta: el contador es un `ADD` atómico de DynamoDB.
+      // Es el principio del ADR-0002 — la correctitud vive en la escritura condicional,
+      // no en el orden del broker.
+      groupId: input.dishId,
     });
 
     this.logger.info('dish_delivered', { dishId: input.dishId, orderId: input.orderId });

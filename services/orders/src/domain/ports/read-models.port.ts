@@ -21,6 +21,8 @@ export interface InventoryRepository {
 
 export interface DishRepository {
   listByStatus(statuses: readonly DishStatus[], limit: number): Promise<readonly DishResponse[]>;
+  /** Recuento real por estado, sin truncar. `Select: COUNT` no transfiere los ítems. */
+  countByStatus(statuses: readonly DishStatus[]): Promise<number>;
   listByOrder(orderId: string, limit: number): Promise<readonly DishResponse[]>;
   /** Muestra de platos entregados para calcular el p95 de entrega. */
   sampleDelivered(limit: number): Promise<readonly DeliveredSample[]>;
