@@ -12,6 +12,9 @@ sin intervención manual.
 | 🌐 **Aplicación** | *(pendiente de despliegue)* |
 | 📋 **Planeación** | [`docs/PLANNING.md`](docs/PLANNING.md) |
 | 🏛 **Arquitectura** | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) · [`docs/adr/`](docs/adr/) |
+| 💻 **Desarrollo local** | [`docs/LOCAL-DEVELOPMENT.md`](docs/LOCAL-DEVELOPMENT.md) |
+| 🧪 **QA y carga** | [`docs/output/qa/`](docs/output/qa/) · [`load/`](load/) |
+| 🔌 **API** | [`docs/API.md`](docs/API.md) |
 | 🤖 **Bonus de IA** | [`docs/AI-STRATEGY.md`](docs/AI-STRATEGY.md) |
 | 🚀 **Despliegue** | [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md) |
 
@@ -63,17 +66,45 @@ Arquitectura hexagonal: el dominio no conoce AWS.
 
 ```bash
 pnpm install
-docker compose up      # LocalStack + Redpanda + los 5 servicios
-pnpm --filter web dev  # dashboard en http://localhost:3000
+pnpm dev          # levanta todo: backend, infraestructura y tablero
 ```
+
+| | |
+|---|---|
+| 🖥 Tablero | http://localhost:3000 |
+| 🔌 API | http://localhost:4000 |
+
+`Ctrl+C` detiene el tablero y deja los contenedores vivos.
+`pnpm dev:stop` para todo · `pnpm dev:reset` empieza de cero.
+
+Pedir platos y ver la jornada avanzar:
+
+```bash
+API=http://localhost:4000/api/v1
+curl -s -X POST $API/orders -H 'content-type: application/json' \
+  -H "Idempotency-Key: $(uuidgen)" -d '{"quantity":10}'
+watch -n2 "curl -s $API/dashboard | jq '.stats'"
+```
+
+El tablero:
+
+```bash
+echo 'NEXT_PUBLIC_API_URL=http://localhost:4000' > web/.env.local
+pnpm --filter @restaurant/web dev   # http://localhost:3000
+```
+
+Guía completa, incluido qué **no** se puede probar en local y por qué:
+[`docs/LOCAL-DEVELOPMENT.md`](docs/LOCAL-DEVELOPMENT.md).
 
 ## Verificación
 
 ```bash
-pnpm test              # unitarios + integración
-pnpm test:coverage     # cobertura (gate: >= 80% en dominio)
-pnpm arch:check        # frontera hexagonal (ADR-0003)
-pnpm verify:no-http-framework
+pnpm test                       # 447 tests de backend
+pnpm --filter @restaurant/web test   # 86 del tablero
+pnpm test:coverage              # gate: >= 80 % en dominio
+pnpm verify:no-http-framework   # el reto prohíbe Express/Nest
+pnpm verify:env-contract        # deriva entre infra y servicios
+pnpm arch:check                 # frontera hexagonal (ADR-0003)
 ```
 
 ## Estructura

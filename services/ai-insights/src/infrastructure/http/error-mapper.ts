@@ -23,6 +23,9 @@ export function toHttpError(
       traceId,
       reason: error.reason,
       ...describeError(error),
+      // Sin la causa, un PROVIDER_ERROR es indistinguible de otro y no hay forma de
+      // diagnosticarlo. Se redacta cualquier clave por si el proveedor la devuelve.
+      cause: redactSecrets(error.cause),
     });
     return errorResponse(503, 'AI_UNAVAILABLE', error.message, traceId);
   }
@@ -35,4 +38,11 @@ export function toHttpError(
     'El asistente de IA no está disponible en este momento.',
     traceId,
   );
+}
+
+/** Nunca dejar que una API key acabe en los logs. */
+function redactSecrets(cause: unknown): string | undefined {
+  if (cause === undefined || cause === null) return undefined;
+  const raw = cause instanceof Error ? `${cause.name}: ${cause.message}` : String(cause);
+  return raw.replace(/AIza[0-9A-Za-z_-]{10,}/g, '<redactada>').slice(0, 500);
 }

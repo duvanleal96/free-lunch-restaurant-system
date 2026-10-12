@@ -33,6 +33,14 @@ export interface ReserveInput {
  * `MessageGroupId = ingredient`: eso es lo que le da a `market` el single-flight
  * contra la plaza (CRITERIO-2.7).
  */
+/**
+ * Ventana de deduplicación de faltantes, en milisegundos.
+ *
+ * Acota la cola de compras a ~1 mensaje por ingrediente cada 2 s (máx. 5/s con los 10
+ * ingredientes) en lugar de crecer sin límite con cada reintento.
+ */
+const SHORTAGE_DEDUPE_WINDOW_MS = 2000;
+
 export class ReserveIngredientsUseCase {
   public constructor(
     private readonly inventory: InventoryRepository,
@@ -110,6 +118,19 @@ export class ReserveIngredientsUseCase {
       ),
       // Un evento por ingrediente: el grupo FIFO es el ingrediente, no el plato.
       groupId: item.ingredient,
+      // Deduplicación por ingrediente y ventana de tiempo.
+      //
+      // Sin esto, CADA reintento de CADA plato publica un faltante nuevo. Con 100 platos
+      // compitiendo por 10 ingredientes la cola de compras creció a 3.243 mensajes, y
+      // como el grupo FIFO es el ingrediente solo puede haber una compra en vuelo por
+      // ingrediente: el pedido se quedaba atascado durante minutos.
+      //
+      // Colapsarlos es seguro: al market no le importa qué plato pidió, solo "falta
+      // tomate", y antes de comprar relee el stock (CRITERIO-2.7). Un mensaje por
+      // ingrediente cada ventana basta para que la reposición avance.
+      dedupeId: `shortage#${item.ingredient}#${Math.floor(
+        this.clock.now().getTime() / SHORTAGE_DEDUPE_WINDOW_MS,
+      )}`,
     }));
 
     await this.bus.publishAll(messages);
