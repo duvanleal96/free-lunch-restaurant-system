@@ -2,8 +2,10 @@
   "name": "@restaurant/infra",
   "version": "1.0.0",
   "private": true,
-  "description": "AWS CDK — Free Lunch Restaurant System. Objetivo: USD 0.00 facturado.",
-  "bin": { "infra": "bin/app.js" },
+  "description": "AWS CDK \u2014 Free Lunch Restaurant System. Objetivo: USD 0.00 facturado.",
+  "bin": {
+    "infra": "bin/app.js"
+  },
   "scripts": {
     "build": "tsc",
     "typecheck": "tsc --noEmit",
@@ -11,7 +13,9 @@
     "diff": "cdk diff",
     "deploy": "cdk deploy --all --require-approval any-change",
     "destroy": "cdk destroy --all",
-    "seed:local": "node scripts/seed-inventory.mjs"
+    "seed:local": "node scripts/seed-inventory.mjs",
+    "clean": "pnpm -w clean",
+    "dev": "pnpm -w dev"
   },
   "devDependencies": {
     "@types/node": "22.7.5",

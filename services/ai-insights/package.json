@@ -6,7 +6,9 @@
   "description": "Microservicio de IA: el sistema calcula, el modelo narra (ADR-0007).",
   "scripts": {
     "typecheck": "tsc -p tsconfig.json",
-    "build": "node ./build.mjs"
+    "build": "node ./build.mjs",
+    "clean": "pnpm -w clean",
+    "dev": "pnpm -w dev"
   },
   "dependencies": {
     "@aws-sdk/client-ssm": "3.675.0",

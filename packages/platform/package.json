@@ -17,7 +17,8 @@
   },
   "scripts": {
     "build": "tsc -p tsconfig.json",
-    "clean": "rm -rf dist"
+    "clean": "rm -rf dist",
+    "dev": "pnpm -w dev"
   },
   "dependencies": {
     "@aws-sdk/client-dynamodb": "3.675.0",

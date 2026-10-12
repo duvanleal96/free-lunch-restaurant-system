@@ -8,7 +8,8 @@
     "build": "tsc -p tsconfig.json && node ./scripts/bundle.mjs",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "bundle": "node ./scripts/bundle.mjs",
-    "clean": "rm -rf dist build"
+    "clean": "rm -rf dist build",
+    "dev": "pnpm -w dev"
   },
   "dependencies": {
     "@aws-sdk/client-dynamodb": "3.675.0",
