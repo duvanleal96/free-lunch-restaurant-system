@@ -50,6 +50,8 @@ requirements/<f>.md → /generate-spec → specs/<f>.spec.md (APPROVED)
 | `docs/ARCHITECTURE.md` | Diagramas, contratos de eventos, decisiones de diseño |
 | `docs/AI-STRATEGY.md` | Enfoque estratégico y stack del Bonus de IA |
 | `docs/adr/` | Decisiones arquitectónicas con su contexto y trade-offs |
+| `docs/LOCAL-DEVELOPMENT.md` | Cómo levantar y ejercitar el sistema en local |
+| `docs/API.md` | Referencia de la API pública |
 
 ## Diccionario de Dominio
 
