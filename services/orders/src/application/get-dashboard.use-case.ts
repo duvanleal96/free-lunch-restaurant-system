@@ -45,10 +45,11 @@ export class GetDashboardUseCase {
   ) {}
 
   public async execute(): Promise<DashboardResponse> {
-    const [inventory, dishesInProgress, orderPages, recentPurchases, deliveredSamples] =
+    const [inventory, dishesInProgress, inProgressCount, orderPages, recentPurchases, deliveredSamples] =
       await Promise.all([
         this.inventory.list(),
         this.dishes.listByStatus([...IN_PROGRESS_DISH_STATUSES], this.limits.dishesInProgress),
+        this.dishes.countByStatus([...IN_PROGRESS_DISH_STATUSES]),
         Promise.all(
           ORDER_STATUSES.map((status) =>
             this.orders.listByStatus(status, this.limits.recentOrders),
@@ -67,6 +68,7 @@ export class GetDashboardUseCase {
     return assembleDashboard({
       inventory,
       dishesInProgress,
+      inProgressCount,
       recentOrders,
       recentPurchases,
       deliveredSamples,
