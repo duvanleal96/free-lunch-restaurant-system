@@ -35,6 +35,11 @@ forzaría el modo demostración aunque el backend esté vivo. El script lo sobre
 | `pnpm dev` | Levanta todo |
 | `pnpm dev:stop` | Detiene los contenedores |
 | `pnpm dev:reset` | Borra volúmenes y empieza de cero |
+| `pnpm clean` | Borra cachés de build (`.next`, `dist`, `cdk.out`) |
+
+> **Regla práctica:** si ejecutas `pnpm -r build` con el tablero corriendo, después
+> necesitas `pnpm clean`. El tablero importa `packages/contracts` desde el código
+> fuente, así que recompilarlo en caliente deja a Next con un manifiesto roto.
 
 Si prefieres hacerlo a mano:
 
@@ -182,6 +187,6 @@ plaza, la idempotencia, las compras, la degradación de la IA— sí se ejercita
 | `Runtime.UserCodeSyntaxError` | Bundle `.js` en vez de `.mjs` | `pnpm -r build` y reconstruir imágenes |
 | La IA responde 503 | Sin `GEMINI_API_KEY` | Es el comportamiento correcto (CRITERIO-4.4) |
 | Cambios en tablas o colas sin efecto | LocalStack conserva el estado | `pnpm dev:reset` |
-| `__webpack_modules__[moduleId] is not a function` | Caché de Next obsoleta tras recompilar los paquetes compartidos | `pnpm dev` la limpia sola |
+| `__webpack_modules__[moduleId] is not a function` | Recompilaste `packages/*` con el tablero corriendo: el manifiesto de Next apunta a módulos que ya no existen | `pnpm clean && pnpm dev` |
 | 502 con varias peticiones a la vez | El emulador de Lambda es monoinstancia y revienta con concurrencia | Ya mitigado: la pasarela encola por destino |
 | Un cambio en el código no surte efecto en el contenedor | `--force-recreate` NO reconstruye la imagen | `docker compose build <servicio>` y revisa que no falle |
