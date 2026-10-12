@@ -170,6 +170,8 @@ describe('GetDashboardUseCase', () => {
       orders,
       {
         listByStatus,
+        // Recuento REAL, independiente del truncado de la lista (ver dashboard.ts).
+        countByStatus: async () => 1,
         listByOrder: async () => [],
         sampleDelivered: async () => [
           { createdAt: '2026-01-01T00:00:00.000Z', deliveredAt: '2026-01-01T00:00:03.000Z' },

@@ -1,3 +1,4 @@
+import type { Logger } from '@restaurant/platform';
 import {
   BatchGetCommand,
   QueryCommand,
@@ -63,6 +64,8 @@ export class DynamoDishReadRepository implements DishRepository {
   public constructor(
     private readonly doc: DynamoDBDocumentClient,
     private readonly tableName: string,
+    /** Opcional: sin él, un descarte por esquema sería invisible. */
+    private readonly logger?: Logger,
   ) {}
 
   public async listByStatus(
@@ -85,14 +88,40 @@ export class DynamoDishReadRepository implements DishRepository {
         ),
       ),
     );
-    return pages
-      .flatMap((page) => page.Items ?? [])
-      .flatMap((item) => {
-        const parsed = DishResponseSchema.safeParse(item);
-        return parsed.success ? [parsed.data] : [];
-      })
-      .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
-      .slice(0, limit);
+    const items = pages.flatMap((page) => page.Items ?? []);
+    const parsed = items.flatMap((item) => {
+      const result = DishResponseSchema.safeParse(item);
+      if (result.success) return [result.data];
+      // Un descarte silencioso aquí hace que el tablero muestre "la cocina está libre"
+      // con decenas de platos en preparación: el síntoma no se parece en nada a la
+      // causa. Normalmente significa que el GSI no proyecta algún campo del contrato.
+      this.logger?.warn('dish_dropped_by_schema', {
+        reason: result.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; '),
+        projected: Object.keys(item),
+      });
+      return [];
+    });
+    return parsed.sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, limit);
+  }
+
+  public async countByStatus(statuses: readonly DishStatus[]): Promise<number> {
+    const counts = await Promise.all(
+      statuses.map(async (status) => {
+        const page = await this.doc.send(
+          new QueryCommand({
+            TableName: this.tableName,
+            IndexName: GSI.dishesByStatus,
+            KeyConditionExpression: '#status = :status',
+            ExpressionAttributeNames: { '#status': 'status' },
+            ExpressionAttributeValues: { ':status': status },
+            // No transfiere los ítems: solo cuenta. Barato aunque haya cientos.
+            Select: 'COUNT',
+          }),
+        );
+        return page.Count ?? 0;
+      }),
+    );
+    return counts.reduce((total, n) => total + n, 0);
   }
 
   public async listByOrder(orderId: string, limit: number): Promise<readonly DishResponse[]> {
