@@ -66,9 +66,16 @@ Arquitectura hexagonal: el dominio no conoce AWS.
 
 ```bash
 pnpm install
-docker compose up -d --build        # ~2 min la primera vez
-curl http://localhost:4000/health
+pnpm dev          # levanta todo: backend, infraestructura y tablero
 ```
+
+| | |
+|---|---|
+| 🖥 Tablero | http://localhost:3000 |
+| 🔌 API | http://localhost:4000 |
+
+`Ctrl+C` detiene el tablero y deja los contenedores vivos.
+`pnpm dev:stop` para todo · `pnpm dev:reset` empieza de cero.
 
 Pedir platos y ver la jornada avanzar:
 
