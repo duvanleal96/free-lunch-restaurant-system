@@ -182,9 +182,13 @@ services:
       # Sin API key el proveedor degrada a StubLlmProvider (CRITERIO-4.4).
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       GEMINI_API_KEY_PARAM: /free-lunch/gemini/api-key
-      GEMINI_MODEL: gemini-2.5-flash
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-3.5-flash}
+      GEMINI_TIMEOUT_MS: ${GEMINI_TIMEOUT_MS:-20000}
       BRIEFING_CACHE_TTL_MS: "60000"
-      DASHBOARD_API_URL: http://orders:3000
+      # Apunta a la PASARELA, no a `orders`: el contenedor de orders corre el emulador
+      # de Lambda en el 8080 y habla el protocolo de invocación, no REST. En AWS esta
+      # variable recibe la Function URL de orders, que sí es un endpoint HTTP real.
+      DASHBOARD_API_URL: http://local-gateway:3000
 
 
   # --------------------------------------------------- local-gateway (solo dev)

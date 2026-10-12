@@ -1,6 +1,15 @@
 import type { ToolDefinition } from '../tool-catalog.js';
 
 export interface LlmToolCall {
+  /**
+   * Firma de razonamiento del proveedor. Dato OPACO: el dominio no la lee ni la
+   * interpreta, solo la transporta de vuelta.
+   *
+   * Gemini 3.x la EXIGE al reenviar su propia llamada a herramienta
+   * («Function call is missing a thought_signature»). Sin ella, la segunda vuelta del
+   * bucle de function calling falla con 400 y el copiloto nunca responde.
+   */
+  readonly signature?: string | undefined;
   readonly id?: string | undefined;
   readonly name: string;
   readonly args: Readonly<Record<string, unknown>>;

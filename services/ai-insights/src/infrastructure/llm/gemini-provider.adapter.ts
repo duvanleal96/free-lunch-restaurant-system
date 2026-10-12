@@ -30,23 +30,53 @@ export class GeminiProvider implements LlmProvider {
   async generate(request: LlmRequest): Promise<LlmResult> {
     const client = await this.getClient();
 
-    try {
-      const response = await withDeadline(
-        client.models.generateContent({
-          model: this.options.model,
-          contents: toContents(request.messages),
-          config: this.buildConfig(request),
-        }),
-        this.options.timeoutMs,
-      );
+    // Gemini devuelve 503 UNAVAILABLE ("high demand… usually temporary") y 504
+    // DEADLINE_EXCEEDED con bastante frecuencia. Son fallos TRANSITORIOS: el propio
+    // mensaje de Google pide reintentar. Sin reintento, un pico momentáneo del
+    // proveedor dejaba al gerente sin asistente durante toda la jornada.
+    //
+    // Mismo criterio que con la plaza de mercado: reintentar lo transitorio, no lo
+    // definitivo. Una clave inválida o un modelo inexistente fallan al primer intento.
+    let lastError: unknown;
+    for (let attempt = 1; attempt <= GEMINI_ATTEMPTS; attempt += 1) {
+      try {
+        const response = await withDeadline(
+          client.models.generateContent({
+            model: this.options.model,
+            contents: toContents(request.messages),
+            config: this.buildConfig(request),
+          }),
+          this.options.timeoutMs,
+        );
 
-      const calls = response.functionCalls ?? [];
-      if (calls.length > 0) return { kind: 'tool-calls', calls: calls.map(toDomainToolCall) };
+          const calls = response.functionCalls ?? [];
+        if (calls.length > 0) {
+          // El SDK expone la firma en la `part`, no dentro de `functionCall`.
+          const parts = response.candidates?.[0]?.content?.parts ?? [];
+          const signatures = parts
+            .filter((part) => part.functionCall !== undefined)
+            .map((part) => (part as { thoughtSignature?: string }).thoughtSignature);
+          return {
+            kind: 'tool-calls',
+            calls: calls.map((call, index) =>
+              toDomainToolCall({ ...call, thoughtSignature: signatures[index] }),
+            ),
+          };
+        }
 
-      return { kind: 'text', text: response.text ?? '' };
-    } catch (error) {
-      throw toAiUnavailableError(error);
+        return { kind: 'text', text: response.text ?? '' };
+      } catch (error) {
+        lastError = error;
+        const translated = toAiUnavailableError(error);
+        if (!TRANSIENT_AI_REASONS.has(translated.reason) || attempt === GEMINI_ATTEMPTS) {
+          throw translated;
+        }
+        // Backoff exponencial con jitter, acotado: el gerente está esperando.
+        const delay = GEMINI_RETRY_BASE_MS * 2 ** (attempt - 1);
+        await new Promise((resolve) => setTimeout(resolve, delay + Math.random() * delay));
+      }
     }
+    throw toAiUnavailableError(lastError);
   }
 
   private buildConfig(request: LlmRequest): GenerateContentConfig {
@@ -64,8 +94,29 @@ export class GeminiProvider implements LlmProvider {
       config.responseSchema = toGeminiSchema(request.responseSchema);
     }
 
-    if (request.tools !== undefined && request.tools.length > 0) {
-      config.tools = [{ functionDeclarations: toFunctionDeclarations(request.tools) }];
+    const usesTools = request.tools !== undefined && request.tools.length > 0;
+
+    // Razonamiento interno: apagado para el briefing, encendido para el copiloto.
+    //
+    // Los modelos Gemini 3.x gastan `maxOutputTokens` pensando ANTES de responder. Con
+    // el prompt completo de la jornada agotaban el presupuesto razonando y devolvían
+    // `null`; el briefing fallaba con INVALID_MODEL_OUTPUT.
+    //
+    // En el briefing no hay NADA que razonar y apagarlo es coherente con el ADR-0007:
+    // el sistema calcula y el modelo solo narra. Las cifras llegan ya resueltas —la
+    // criticidad del cuello de botella es una división hecha en `bottleneck.ts`—, así
+    // que pensar sería gastar latencia en trabajo ya hecho. Protege además el SLA de
+    // 10 s de CRITERIO-4.1.
+    //
+    // El copiloto es lo contrario: con function calling, Gemini 3.x EXIGE las firmas de
+    // razonamiento («Function call is missing a thought_signature»), porque decidir qué
+    // herramienta invocar sí es razonar. Apagarlo ahí devuelve 400.
+    if (!usesTools) {
+      config.thinkingConfig = { thinkingBudget: 0 };
+    }
+
+    if (usesTools) {
+      config.tools = [{ functionDeclarations: toFunctionDeclarations(request.tools!) }];
     }
 
     return config;
@@ -88,8 +139,18 @@ export class GeminiProvider implements LlmProvider {
   }
 }
 
-function toDomainToolCall(call: { name?: string; args?: Record<string, unknown>; id?: string }): LlmToolCall {
-  return { id: call.id, name: call.name ?? '', args: call.args ?? {} };
+function toDomainToolCall(call: {
+  name?: string;
+  args?: Record<string, unknown>;
+  id?: string;
+  thoughtSignature?: string;
+}): LlmToolCall {
+  return {
+    id: call.id,
+    name: call.name ?? '',
+    args: call.args ?? {},
+    signature: call.thoughtSignature,
+  };
 }
 
 /** Garantiza el tope de latencia aunque el SDK ignorara su propio timeout. */
@@ -105,6 +166,13 @@ async function withDeadline<T>(promise: Promise<T>, timeoutMs: number): Promise<
     if (timer !== undefined) clearTimeout(timer);
   }
 }
+
+/** Intentos totales contra Gemini, incluido el primero. */
+const GEMINI_ATTEMPTS = 3;
+const GEMINI_RETRY_BASE_MS = 400;
+
+/** Solo estos merecen reintento: lo demás es definitivo y reintentar sería ruido. */
+const TRANSIENT_AI_REASONS = new Set(['PROVIDER_ERROR', 'TIMEOUT', 'QUOTA_EXCEEDED']);
 
 const QUOTA_HINTS = ['resource_exhausted', 'quota', 'rate limit', 'too many requests'];
 const TIMEOUT_HINTS = ['timeout', 'timed out', 'aborted', 'abort'];

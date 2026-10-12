@@ -14,9 +14,15 @@ export function toContents(messages: readonly LlmMessage[]): Content[] {
       case 'model-tool-calls':
         return {
           role: 'model',
-          parts: message.calls.map((call): Part => ({
-            functionCall: { name: call.name, args: { ...call.args } },
-          })),
+          // La firma vuelve tal cual: Gemini 3.x la exige para que el tool-calling
+          // funcione. Es opaca, no se inspecciona ni se transforma.
+          parts: message.calls.map((call): Part => {
+            const part: Part = { functionCall: { name: call.name, args: { ...call.args } } };
+            if (call.signature !== undefined) {
+              (part as { thoughtSignature?: string }).thoughtSignature = call.signature;
+            }
+            return part;
+          }),
         };
       case 'tool-results':
         return {
