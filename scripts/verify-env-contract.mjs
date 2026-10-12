@@ -68,6 +68,10 @@ const RUNTIME_PROVIDED = new Set([
   'SERVICE_NAME',
 ]);
 
+/** Variables propias del entorno local, sin equivalente en Lambda. */
+const COMPOSE_ONLY = new Set(['PORT', 'EVENT_BUS_DRIVER', 'KAFKA_BROKERS', 'AWS_ACCESS_KEY_ID',
+  'AWS_SECRET_ACCESS_KEY', 'AWS_ENDPOINT_URL']);
+
 const template = JSON.parse(readFileSync(TEMPLATE, 'utf8'));
 const problems = [];
 let checked = 0;
@@ -97,6 +101,25 @@ for (const resource of Object.values(template.Resources ?? {})) {
   }
 }
 
+// ---------------------------------------------------------------- docker-compose
+// La misma deriva vivía también aquí. Un gate que solo mira el CDK deja medio sistema
+// sin cubrir: el entorno local es donde se prueba antes de desplegar.
+const compose = readFileSync('docker-compose.yml', 'utf8');
+for (const service of ['orders', 'kitchen', 'warehouse', 'market', 'ai-insights']) {
+  const anchor = compose.indexOf(`SERVICE_NAME: ${service}`);
+  if (anchor === -1) continue;
+  const block = compose.slice(anchor, compose.indexOf('\n  # ', anchor) + 1 || compose.length);
+  const declared = declaredBy(service);
+  for (const m of block.matchAll(/^ {6}([A-Z][A-Z0-9_]*):/gm)) {
+    const key = m[1];
+    if (!declared.has(key) && !RUNTIME_PROVIDED.has(key) && !COMPOSE_ONLY.has(key)) {
+      problems.push(
+        `${service} (docker-compose): se define '${key}', pero el servicio no lo lee.`,
+      );
+    }
+  }
+}
+
 if (checked === 0) {
   console.error('✗ No se encontró ninguna Lambda con SERVICE_NAME en el template.');
   process.exit(1);
@@ -108,4 +131,6 @@ if (problems.length > 0) {
   );
   process.exit(1);
 }
-console.log(`✔ Contrato de configuración coherente (${checked} Lambdas revisadas)`);
+console.log(
+  `✔ Contrato de configuración coherente (${checked} Lambdas + docker-compose revisados)`,
+);
