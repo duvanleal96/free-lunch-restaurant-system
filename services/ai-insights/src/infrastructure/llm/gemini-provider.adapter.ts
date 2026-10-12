@@ -25,6 +25,14 @@ export interface GeminiProviderOptions {
 export class GeminiProvider implements LlmProvider {
   private client: GoogleGenAI | null = null;
 
+  /**
+   * No todos los modelos aceptan `thinkingConfig`. `gemini-3.5-flash-lite` responde
+   * 400 INVALID_ARGUMENT, mientras que `gemini-3.5-flash` lo necesita para no agotar
+   * el presupuesto razonando. En vez de mantener una lista de modelos que envejecería
+   * mal, el adaptador lo aprende del primer rechazo y no vuelve a enviarlo.
+   */
+  private thinkingConfigSupported = true;
+
   constructor(private readonly options: GeminiProviderOptions) {}
 
   async generate(request: LlmRequest): Promise<LlmResult> {
@@ -67,6 +75,16 @@ export class GeminiProvider implements LlmProvider {
         return { kind: 'text', text: response.text ?? '' };
       } catch (error) {
         lastError = error;
+
+        // El modelo rechaza `thinkingConfig`: se aprende y se reintenta YA, sin gastar
+        // uno de los intentos ni esperar backoff. No es un fallo transitorio, es una
+        // incompatibilidad que solo se descubre probando.
+        if (this.thinkingConfigSupported && isInvalidArgument(error)) {
+          this.thinkingConfigSupported = false;
+          attempt -= 1;
+          continue;
+        }
+
         const translated = toAiUnavailableError(error);
         if (!TRANSIENT_AI_REASONS.has(translated.reason) || attempt === GEMINI_ATTEMPTS) {
           throw translated;
@@ -111,7 +129,7 @@ export class GeminiProvider implements LlmProvider {
     // El copiloto es lo contrario: con function calling, Gemini 3.x EXIGE las firmas de
     // razonamiento («Function call is missing a thought_signature»), porque decidir qué
     // herramienta invocar sí es razonar. Apagarlo ahí devuelve 400.
-    if (!usesTools) {
+    if (!usesTools && this.thinkingConfigSupported) {
       config.thinkingConfig = { thinkingBudget: 0 };
     }
 
@@ -143,7 +161,7 @@ function toDomainToolCall(call: {
   name?: string;
   args?: Record<string, unknown>;
   id?: string;
-  thoughtSignature?: string;
+  thoughtSignature?: string | undefined;
 }): LlmToolCall {
   return {
     id: call.id,
@@ -173,6 +191,13 @@ const GEMINI_RETRY_BASE_MS = 400;
 
 /** Solo estos merecen reintento: lo demás es definitivo y reintentar sería ruido. */
 const TRANSIENT_AI_REASONS = new Set(['PROVIDER_ERROR', 'TIMEOUT', 'QUOTA_EXCEEDED']);
+
+/** 400 INVALID_ARGUMENT: el modelo no acepta algún parámetro de la petición. */
+function isInvalidArgument(error: unknown): boolean {
+  if (readStatus(error) === 400) return true;
+  const message = error instanceof Error ? error.message : String(error);
+  return message.includes('INVALID_ARGUMENT');
+}
 
 const QUOTA_HINTS = ['resource_exhausted', 'quota', 'rate limit', 'too many requests'];
 const TIMEOUT_HINTS = ['timeout', 'timed out', 'aborted', 'abort'];
