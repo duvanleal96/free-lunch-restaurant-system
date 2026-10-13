@@ -1,3 +1,5 @@
+import { HttpApi, HttpMethod as ApiHttpMethod, CorsHttpMethod } from 'aws-cdk-lib/aws-apigatewayv2';
+import { HttpLambdaIntegration } from 'aws-cdk-lib/aws-apigatewayv2-integrations';
 import { CfnOutput, Duration, Stack, StackProps } from 'aws-cdk-lib';
 import * as iam from 'aws-cdk-lib/aws-iam';
 import * as lambda from 'aws-cdk-lib/aws-lambda';
@@ -233,13 +235,54 @@ export class ServicesStack extends Stack {
 
     this.services = { orders, kitchen, warehouse, market, 'ai-insights': aiInsights };
 
-    new CfnOutput(this, 'OrdersApiUrl', {
-      value: orders.url!.url,
-      description: 'API pública del sistema (Function URL, sin API Gateway)',
+    // ------------------------------------------------------------ API pública
+    //
+    // HTTP API en lugar de las Function URLs.
+    //
+    // Las Function URLs eran la opción preferida —gratis de por vida, sin free tier que
+    // caduque— pero las cuentas AWS nuevas traen activado el bloqueo de acceso público
+    // de Lambda: la URL responde 403 ANTES de llegar a la función, aunque el `AuthType`
+    // sea NONE y la política de recursos permita `Principal: *`. Ese bloqueo no se
+    // puede desactivar desde el SDK (no existe la operación en el CLI v1, v2 ni boto3)
+    // y la consola no siempre ofrece el conmutador.
+    //
+    // HTTP API no tiene ese bloqueo. Su free tier es de 1M peticiones/mes durante 12
+    // meses y después cuesta USD 1.00 por millón: a este volumen, centavos. Ver ADR-0006.
+    const httpApi = new HttpApi(this, 'PublicApi', {
+      apiName: 'free-lunch-api',
+      description: 'API pública del sistema de almuerzo gratis',
+      corsPreflight: {
+        allowOrigins: origins,
+        allowMethods: [CorsHttpMethod.GET, CorsHttpMethod.POST, CorsHttpMethod.OPTIONS],
+        allowHeaders: ['content-type', 'idempotency-key', 'if-none-match'],
+        maxAge: Duration.hours(1),
+      },
     });
-    new CfnOutput(this, 'AiApiUrl', {
+
+    // El asistente va primero: las rutas se evalúan de la más específica a la más
+    // general, y `/api/v1/{proxy+}` de orders capturaría también `/api/v1/ai/...`.
+    httpApi.addRoutes({
+      path: '/api/v1/ai/{proxy+}',
+      methods: [ApiHttpMethod.ANY],
+      integration: new HttpLambdaIntegration('AiIntegration', aiInsights.fn),
+    });
+    httpApi.addRoutes({
+      path: '/{proxy+}',
+      methods: [ApiHttpMethod.ANY],
+      integration: new HttpLambdaIntegration('OrdersIntegration', orders.fn),
+    });
+
+    new CfnOutput(this, 'ApiUrl', {
+      value: httpApi.apiEndpoint,
+      description: 'API pública del sistema (HTTP API). Es la URL que se comparte.',
+    });
+    new CfnOutput(this, 'OrdersFunctionUrl', {
+      value: orders.url!.url,
+      description: 'Function URL de orders (bloqueada en cuentas nuevas; se conserva como alternativa)',
+    });
+    new CfnOutput(this, 'AiFunctionUrl', {
       value: aiInsights.url!.url,
-      description: 'API del asistente de IA (Function URL propia)',
+      description: 'Function URL del asistente (misma limitación)',
     });
   }
 

@@ -12,7 +12,7 @@ Objetivo: **URL pública funcionando con costo facturado USD 0.00.**
 | Colas FIFO + DLQ | Amazon SQS | ~$0.80 — ver nota abajo |
 | Topic de eventos | Amazon SNS FIFO | < $0.02 |
 | 5 tablas | DynamoDB on-demand | ~$0.02–0.15 — ver nota |
-| API pública | Lambda Function URLs | $0 — sin cargo adicional |
+| API pública | API Gateway HTTP API | 1M req/mes gratis 12 meses · ver ADR-0006 |
 | Dashboard | Vercel | $0 — Hobby |
 | IA | Google Gemini | $0 — tier gratuito |
 | CI/CD | GitHub Actions | $0 — repos privados: 2.000 min/mes |
