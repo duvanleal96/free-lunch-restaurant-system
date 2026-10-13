@@ -41,6 +41,25 @@ const ensureSeeded = async (): Promise<void> => {
  */
 import { InventoryContentionError } from '../../domain/errors.js';
 
+/**
+ * Backoff propio para los platos que esperan ingredientes.
+ *
+ * El `DEFAULT_BACKOFF` de la plataforma llega a 30 s entre reintentos, pensado para un
+ * upstream caído. Aquí el escenario es otro: el plato espera a que `market` reponga, y
+ * una compra en la plaza tarda medio segundo. Con el tope de 30 s, un pedido con varios
+ * platos en espera avanzaba a razón de uno cada 80 s —medido en AWS— y la demo parecía
+ * atascada aunque el sistema fuese correcto.
+ *
+ * Con un tope de 4 s la convergencia es ~7 veces más rápida sin castigar a la plaza: el
+ * single-flight por ingrediente sigue dejando una sola compra en vuelo (CRITERIO-2.7).
+ */
+const SHORTAGE_RETRY_BACKOFF = {
+  baseDelayMs: 300,
+  maxDelayMs: 4_000,
+  multiplier: 2,
+  jitterRatio: 0.5,
+} as const;
+
 export const handler = createSqsConsumer({
   idempotency: container.idempotency,
   retryScheduler: container.retryScheduler,
@@ -86,7 +105,7 @@ export const handler = createSqsConsumer({
           return ack;
         }
 
-        const delayMs = computeBackoffDelayMs(attempt, container.random);
+        const delayMs = computeBackoffDelayMs(attempt, container.random, SHORTAGE_RETRY_BACKOFF);
         if (attempt >= container.env.REQUEUE_AFTER_ATTEMPTS) {
           // Republicar reinicia `ApproximateReceiveCount`: el plato puede esperar
           // indefinidamente a que la plaza reponga sin acabar en la DLQ (RN-11).

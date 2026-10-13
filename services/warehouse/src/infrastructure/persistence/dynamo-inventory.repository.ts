@@ -53,9 +53,36 @@ const THROTTLING_NAMES = new Set([
   'ServiceUnavailable',
 ]);
 
-const hasTransactionConflict = (error: unknown): boolean =>
-  error instanceof TransactionCanceledException &&
-  (error.CancellationReasons ?? []).some((reason) => reason?.Code === TRANSACTION_CONFLICT);
+/**
+ * Excepciones de contención que DynamoDB lanza como error de PRIMER NIVEL, no dentro de
+ * `CancellationReasons`.
+ *
+ * `TransactionConflictException` ("Transaction is ongoing for the item") aparece cuando
+ * otra transacción está tocando el mismo ítem. Una primera versión de este código solo
+ * inspeccionaba `CancellationReasons`, así que esta excepción se escapaba, el handler
+ * fallaba y el plato acababa en la DLQ tras 3 entregas. Ocurrió en AWS con 15 platos
+ * compitiendo por las mismas filas de inventario.
+ */
+const CONTENTION_EXCEPTION_NAMES = new Set([
+  'TransactionConflictException',
+  'TransactionInProgressException',
+]);
+
+/** El SDK no siempre rellena `name`; el mensaje es la segunda red. */
+const CONTENTION_MESSAGE_HINTS = ['transaction is ongoing', 'transaction conflict'];
+
+const hasTransactionConflict = (error: unknown): boolean => {
+  if (
+    error instanceof TransactionCanceledException &&
+    (error.CancellationReasons ?? []).some((reason) => reason?.Code === TRANSACTION_CONFLICT)
+  ) {
+    return true;
+  }
+  const name = (error as { name?: string } | null)?.name ?? '';
+  if (CONTENTION_EXCEPTION_NAMES.has(name)) return true;
+  const message = (error instanceof Error ? error.message : String(error ?? '')).toLowerCase();
+  return CONTENTION_MESSAGE_HINTS.some((hint) => message.includes(hint));
+};
 
 const isThrottling = (error: unknown): boolean =>
   THROTTLING_NAMES.has((error as { name?: string } | null)?.name ?? '');

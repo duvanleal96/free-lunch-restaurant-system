@@ -88,6 +88,48 @@ describe('reserve bajo contención (TransactionConflict)', () => {
   });
 });
 
+describe('TransactionConflictException (encontrada en AWS, no en local)', () => {
+  /**
+   * DynamoDB lanza esto como excepción de PRIMER NIVEL cuando otra transacción está
+   * tocando el mismo ítem, no dentro de `CancellationReasons`. La primera versión del
+   * manejo de contención solo inspeccionaba las cancelaciones, así que se escapaba: el
+   * handler fallaba y el plato acababa en la DLQ tras 3 entregas.
+   *
+   * Ocurrió en el despliegue real con 15 platos compitiendo por las mismas filas.
+   * DynamoDB Local no lo reproduce, que es justo por lo que no apareció antes.
+   */
+  const conflict = (name: string, message: string) =>
+    Object.assign(new Error(message), { name });
+
+  it('treats a top-level TransactionConflictException as contention, not as failure', async () => {
+    // GIVEN el conflicto que DynamoDB devuelve bajo contención real
+    const send = vi
+      .fn()
+      .mockRejectedValueOnce(conflict('TransactionConflictException', 'Transaction is ongoing for the item'))
+      .mockResolvedValue({});
+
+    // WHEN se reserva
+    await build(send).reserve(reservation);
+
+    // THEN se reintenta en vez de propagarse: el plato no puede acabar en la DLQ
+    expect(send).toHaveBeenCalledTimes(2);
+  });
+
+  it('recognises the conflict by its message when the SDK omits the name', async () => {
+    // GIVEN el mismo error sin `name` reconocible
+    const send = vi
+      .fn()
+      .mockRejectedValueOnce(conflict('Error', 'Transaction is ongoing for the item'))
+      .mockResolvedValue({});
+
+    // WHEN se reserva
+    await build(send).reserve(reservation);
+
+    // THEN el mensaje es la segunda red de detección
+    expect(send).toHaveBeenCalledTimes(2);
+  });
+});
+
 describe('restock bajo throttling', () => {
   it('retries a throttled restock so a paid purchase is never lost', async () => {
     // GIVEN DynamoDB devolviendo throttling una vez
