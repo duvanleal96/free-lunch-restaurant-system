@@ -220,6 +220,14 @@ export class ServicesStack extends Stack {
       environment: {
         GEMINI_API_KEY_PARAM: props.geminiApiKeyParameter,
         GEMINI_MODEL: 'gemini-3.1-flash-lite',
+        // El presupuesto de reintentos DEBE caber en el timeout de la Lambda.
+        //
+        // Con los 10 s por defecto, el peor caso eran 3 intentos x 10 s + 1.2 s de
+        // backoff = 31.2 s, por encima de los 25 s de la función: cuando Gemini iba
+        // lento la Lambda moría de timeout. Gemini NO acepta menos de 10 s, así que el
+        // ajuste va por el otro lado: 2 intentos en vez de 3 (ver el adaptador).
+        // Peor caso: 2 x 10 s + 0.4 s = 20.4 s, con margen dentro de los 25 s.
+        GEMINI_TIMEOUT_MS: '10000',
         BRIEFING_CACHE_TTL_MS: '60000',
         DASHBOARD_API_URL: orders.url!.url,
       },
