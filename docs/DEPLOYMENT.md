@@ -54,6 +54,29 @@ Objetivo: **URL pública funcionando con costo facturado USD 0.00.**
 **Región `us-east-1`:** menor latencia hacia `recruitment.alegra.com` y la que primero recibe
 funcionalidad nueva. Todo en una sola región — multi-región no aporta nada aquí y complica.
 
+## 1.1 Qué cuenta de AWS usar
+
+**Una cuenta personal creada para el reto.** No la cuenta de un empleador: un proyecto
+personal no debe vivir en infraestructura corporativa, ni por política ni por seguridad.
+
+Las cuentas nuevas (posteriores a julio de 2025) entran en el **Free Plan**:
+
+| | |
+|---|---|
+| Crédito inicial | USD 100, ampliable a 200 con las actividades de onboarding |
+| Duración | 6 meses, o hasta agotar el crédito |
+| Always Free | Aplica igual: Lambda, SQS, DynamoDB, CloudWatch |
+| Verificación | Requiere tarjeta; se hace una retención temporal de ~USD 1 |
+
+Para este sistema el consumo estimado es de **USD 0.05–0.90/mes**, así que el crédito
+cubre el despliegue durante toda la vida útil del reto con un margen enorme. Los
+guardrails de la §3 (budget en USD 1, lista de servicios vetados, Lambdas fuera de VPC)
+siguen siendo la red de seguridad.
+
+> **Si la cuenta se cierra a los 6 meses**, el despliegue desaparece con ella. Para un
+> proceso de selección es irrelevante, pero conviene saberlo antes de enlazar la URL en
+> un portafolio de largo plazo.
+
 ## 2. Servicios prohibidos en este proyecto
 
 Cada uno rompería el objetivo de costo por sí solo. Esta lista se revisa en cada PR que toque `infra/`:
