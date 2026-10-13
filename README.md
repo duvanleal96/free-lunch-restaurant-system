@@ -9,7 +9,7 @@ sin intervención manual.
 
 | | |
 |---|---|
-| 🌐 **Aplicación** | *(pendiente de despliegue)* |
+| 🌐 **Aplicación** | *(pendiente de despliegue)* · `pnpm deploy` |
 | 📋 **Planeación** | [`docs/PLANNING.md`](docs/PLANNING.md) |
 | 🏛 **Arquitectura** | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) · [`docs/adr/`](docs/adr/) |
 | 💻 **Desarrollo local** | [`docs/LOCAL-DEVELOPMENT.md`](docs/LOCAL-DEVELOPMENT.md) |

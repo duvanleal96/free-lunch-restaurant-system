@@ -77,6 +77,51 @@ siguen siendo la red de seguridad.
 > proceso de selección es irrelevante, pero conviene saberlo antes de enlazar la URL en
 > un portafolio de largo plazo.
 
+## 1.2 Procedimiento
+
+```bash
+# 1. Perfil separado. NUNCA el corporativo.
+aws configure --profile free-lunch
+export AWS_PROFILE=free-lunch
+
+# 2. Fija la cuenta esperada: el script aborta si no coincide.
+export FREE_LUNCH_ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)
+
+# 3. Despliega. La clave de Gemini es opcional.
+ALERT_EMAIL=tu@correo.com GEMINI_API_KEY=AIza... pnpm deploy
+```
+
+`pnpm deploy` hace seis cosas **en este orden**, que no es casual:
+
+1. **Verifica en qué cuenta estás** y aborta si no es la esperada
+2. **Crea el presupuesto de USD 1 ANTES de desplegar** — una alarma creada después avisa tarde
+3. Guarda la clave de Gemini en SSM cifrada
+4. Hace el bootstrap del CDK si falta
+5. Despliega los 4 stacks **con los consumidores apagados**
+6. Lee la URL pública y corre un smoke test
+
+### Por qué los consumidores arrancan apagados
+
+El long-polling de SQS se paga **por estar encendido, no por el tráfico**: 4 colas ×
+~648.000 `ReceiveMessage` al mes aunque no llegue un solo mensaje. Es el mayor costo del
+sistema. Encenderlos solo durante la demo deja la factura en centavos:
+
+```bash
+pnpm demo:on     # antes de que el evaluador pruebe
+pnpm demo:off    # al terminar
+```
+
+La API pública responde en ambos modos. Con los consumidores apagados los pedidos se
+aceptan (202) pero no se preparan, así que **no olvides `demo:on` antes de compartir la URL**.
+
+### Qué esperar en la factura
+
+Con una cuenta en plan de pago —las cuotas Always Free aplican igual— y los consumidores
+encendidos solo durante las pruebas, el gasto esperado es de **centavos al mes**. Si se
+dejan encendidos las 24 h, sube a **~USD 0.90/mes** por el long-polling.
+
+---
+
 ## 2. Servicios prohibidos en este proyecto
 
 Cada uno rompería el objetivo de costo por sí solo. Esta lista se revisa en cada PR que toque `infra/`:
