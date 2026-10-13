@@ -70,5 +70,36 @@ diagrama en `ARCHITECTURE.md` + `correlationId` extremo a extremo); consistencia
 el dashboard puede ir 1-2 s atrás (aceptable y comunicado en la UI con "última actualización");
 depurar exige disciplina de observabilidad.
 
+---
+
+## Revisión — 2026-10-13: AWS cortó el bucle de espera
+
+El mecanismo de espera por ingredientes republica `DishCreated` a la misma cola que el
+servicio consume. Para AWS eso es un **bucle recursivo**: Lambda → SNS → SQS → la misma
+Lambda. Su detección lo cortó a las 16 iteraciones y llegó un aviso por correo:
+
+```
+AWS_LAMBDA_RUNAWAY_TERMINATION_NOTIFICATION
+RecursiveInvocationsDropped = 16
+```
+
+Explicó algo que habíamos diagnosticado a medias: un plato se quedó esperando en el
+intento 17 y el `market` dejó de recibir invocaciones. Creímos que era solo un error de
+deduplicación —lo era en parte— pero **AWS había matado el bucle**.
+
+**Decisión:** `recursiveLoop: ALLOW` en `warehouse` y `market`, los dos únicos que se
+republican. Es el camino documentado por AWS para patrones recursivos intencionados.
+
+**Pero permitirlo sin más sería quitar una red sin poner otra.** El servicio usaba
+`MAX_RESERVE_ATTEMPTS = 0` (ilimitado) para cumplir RN-08 al pie de la letra. Un bucle
+sin tope más la recursión permitida deja el sistema sin ningún freno: ni el de AWS ni el
+propio. Ahora el tope es **150 intentos**, que con el backoff de 4 s son unos 10 minutos
+de espera antes de rendirse; al fallar, la saga compensa devolviendo los ingredientes.
+
+> **Lo que esto enseña:** RN-08 dice que `quantitySold: 0` no debe fallar un plato, y lo
+> interpretamos como "reintentar para siempre". La plataforma nos obligó a poner un
+> número. Diez minutos de espera honran la regla; el infinito no era una decisión, era
+> la ausencia de una.
+
 **Se revisaría si:** el flujo creciera a muchos más pasos con reglas condicionales complejas,
 donde Step Functions daría mejor trazabilidad visual.

@@ -54,6 +54,16 @@ export interface MicroserviceProps {
    * «decreases account's UnreservedConcurrentExecution below its minimum value of [10]».
    */
   readonly reservedConcurrency: number | undefined;
+  /**
+   * `true` para los servicios que REPUBLICAN a su propia cola como mecanismo de espera.
+   *
+   * AWS detecta ese patrón como bucle recursivo y corta las invocaciones a las 16
+   * iteraciones (`RecursiveInvocationsDropped`). Nos pasó en producción: un plato que
+   * esperaba un ingrediente murió en el intento 17 porque AWS mató el bucle.
+   *
+   * Permitirlo exige poner nuestro propio tope: ver `MAX_RESERVE_ATTEMPTS`.
+   */
+  readonly allowRecursion?: boolean;
   readonly memorySize?: number;
   readonly timeout?: Duration;
   readonly environment?: Record<string, string>;
@@ -143,6 +153,9 @@ export class MicroserviceConstruct extends Construct {
       memorySize: props.memorySize ?? 512,
       timeout: props.timeout ?? Duration.seconds(30),
       // Guardrail de costo #2: tope duro de concurrencia por función.
+      ...(props.allowRecursion === true
+        ? { recursiveLoop: lambda.RecursiveLoop.ALLOW }
+        : {}),
       ...(props.reservedConcurrency !== undefined
         ? { reservedConcurrentExecutions: props.reservedConcurrency }
         : {}),

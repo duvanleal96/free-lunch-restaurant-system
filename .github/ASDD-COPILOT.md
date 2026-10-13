@@ -1,3 +1,8 @@
+> **Nota:** este archivo se llamaba `README.md`. GitHub da prioridad a
+> `.github/ASDD-COPILOT.md` sobre el de la raíz del repositorio, así que mostraba esta guía
+> del framework en lugar del README del proyecto. Renombrado para que la portada sea
+> la que corresponde.
+
 # ASDD Framework — Guía de Uso (GitHub Copilot)
 
 **ASDD** (Agent Spec Software Development) es un framework de desarrollo asistido por IA que organiza el trabajo de software en cinco fases orquestadas por agentes especializados.

@@ -7,7 +7,7 @@ Requerimiento → Spec → [Backend ∥ Frontend ∥ DB] → [Tests BE ∥ Tests
 ```
 
 > Esta guía cubre el uso con **Claude Code CLI**.
-> Para uso con **GitHub Copilot Chat**, ver `.github/README.md`.
+> Para uso con **GitHub Copilot Chat**, ver `.github/ASDD-COPILOT.md`.
 
 ---
 
