@@ -148,6 +148,19 @@ export class ServicesStack extends Stack {
       queueMaxConcurrency: byKey.ingredientReservation!.maxConcurrency,
       queueEnabled: props.eventSourcesEnabled,
       reservedConcurrency: props.reserveConcurrency ? RESERVED_CONCURRENCY.warehouse : undefined,
+      // Republica a su propia cola para esperar ingredientes (ver construct).
+      allowRecursion: true,
+      environment: {
+        // Tope FINITO de espera por ingredientes.
+        //
+        // El servicio usa 0 = ilimitado por defecto, para cumplir RN-08 al pie de la
+        // letra: `quantitySold: 0` nunca debe fallar un plato. Pero un bucle sin tope
+        // MÁS `recursiveLoop: ALLOW` deja el sistema sin ninguna red: AWS ya no corta y
+        // nosotros tampoco. Con el backoff de 4 s, 150 intentos son ~10 minutos de
+        // espera antes de rendirse, y al fallar la saga compensa devolviendo los
+        // ingredientes ya reservados (ADR-0005).
+        MAX_RESERVE_ATTEMPTS: '150',
+      },
       memorySize: 512,
       timeout: props.consumerTimeout,
     });
@@ -174,6 +187,8 @@ export class ServicesStack extends Stack {
       queueMaxConcurrency: byKey.ingredientPurchase!.maxConcurrency,
       queueEnabled: props.eventSourcesEnabled,
       reservedConcurrency: props.reserveConcurrency ? RESERVED_CONCURRENCY.market : undefined,
+      // Republica a su propia cola para esperar ingredientes (ver construct).
+      allowRecursion: true,
       memorySize: 512,
       // La plaza tiene timeout de 5 s y hasta 3 reintentos con backoff: 30 s alcanza.
       timeout: props.consumerTimeout,
