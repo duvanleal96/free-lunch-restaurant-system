@@ -219,7 +219,7 @@ export class ServicesStack extends Stack {
       timeout: Duration.seconds(25),
       environment: {
         GEMINI_API_KEY_PARAM: props.geminiApiKeyParameter,
-        GEMINI_MODEL: 'gemini-flash-lite-latest',
+        GEMINI_MODEL: 'gemini-3.1-flash-lite',
         BRIEFING_CACHE_TTL_MS: '60000',
         DASHBOARD_API_URL: orders.url!.url,
       },

@@ -182,7 +182,7 @@ services:
       # Sin API key el proveedor degrada a StubLlmProvider (CRITERIO-4.4).
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       GEMINI_API_KEY_PARAM: /free-lunch/gemini/api-key
-      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-flash-lite-latest}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-3.1-flash-lite}
       GEMINI_TIMEOUT_MS: ${GEMINI_TIMEOUT_MS:-20000}
       BRIEFING_CACHE_TTL_MS: "60000"
       # Apunta a la PASARELA, no a `orders`: el contenedor de orders corre el emulador
