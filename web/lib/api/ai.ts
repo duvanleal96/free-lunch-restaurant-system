@@ -30,7 +30,11 @@ export async function getBriefing(): Promise<BriefingResponse> {
     method: 'POST',
     body: {},
     schema: BriefingResponseSchema,
-    timeoutMs: 12_000,
+    // 28 s: la Lambda de IA puede tardar hasta 25 y API Gateway corta a los 30. Con los
+    // 12 s anteriores el tablero abortaba ANTES que el backend y el gerente veía el
+    // asistente "colgado" aunque la respuesta estuviera en camino. Medido en AWS: 14-22 s
+    // en frío, 0.3 s desde la caché de 60 s.
+    timeoutMs: 28_000,
   });
 }
 
@@ -52,7 +56,9 @@ export async function sendChat(
     method: 'POST',
     body: { message, history },
     schema: ChatResponseSchema,
-    timeoutMs: 15_000,
+    // Mismo motivo. El copiloto es aún más lento que el briefing: con function calling
+    // hace dos viajes al modelo, uno para decidir la herramienta y otro para redactar.
+    timeoutMs: 28_000,
   });
 }
 

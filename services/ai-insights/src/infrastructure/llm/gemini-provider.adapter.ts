@@ -185,8 +185,16 @@ async function withDeadline<T>(promise: Promise<T>, timeoutMs: number): Promise<
   }
 }
 
-/** Intentos totales contra Gemini, incluido el primero. */
-const GEMINI_ATTEMPTS = 3;
+/**
+ * Intentos totales contra Gemini, incluido el primero.
+ *
+ * DOS, no tres, y el número sale de una resta: Gemini no acepta deadlines menores a
+ * 10 s ("Minimum allowed deadline is 10s") y la Lambda muere a los 25. Con 3 intentos
+ * el peor caso eran 31.2 s: la función moría de timeout antes de poder degradar con
+ * elegancia, y el gerente veía el asistente colgado. Con 2 son 20.4 s y siempre queda
+ * margen para responder 503 AI_UNAVAILABLE (CRITERIO-4.4).
+ */
+const GEMINI_ATTEMPTS = 2;
 const GEMINI_RETRY_BASE_MS = 400;
 
 /** Solo estos merecen reintento: lo demás es definitivo y reintentar sería ruido. */

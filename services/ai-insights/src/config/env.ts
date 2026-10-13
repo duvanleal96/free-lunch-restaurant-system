@@ -17,6 +17,8 @@ export const EnvSchema = z.object({
   GEMINI_API_KEY: optionalString,
   GEMINI_MODEL: z.string().min(1).default('gemini-2.5-flash'),
   GEMINI_TIMEOUT_MS: z.coerce.number().int().positive().max(30_000).default(10_000),
+  /** Intentos totales contra Gemini. El presupuesto debe caber en el timeout de la Lambda. */
+  GEMINI_ATTEMPTS: z.coerce.number().int().min(1).max(5).default(2),
   GEMINI_MAX_OUTPUT_TOKENS: z.coerce.number().int().positive().max(8_192).default(1_024),
   /** API pública del servicio `orders`. Única fuente de datos (database-per-service). */
   DASHBOARD_API_URL: optionalString,
