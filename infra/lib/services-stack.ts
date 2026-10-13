@@ -272,6 +272,11 @@ export class ServicesStack extends Stack {
       integration: new HttpLambdaIntegration('OrdersIntegration', orders.fn),
     });
 
+    // El asistente consume la API pública de `orders`, y debe hacerlo por el HTTP API:
+    // la Function URL está bloqueada en cuentas nuevas y le devolvería 403. Se asigna
+    // DESPUÉS de crear el HTTP API porque antes su endpoint no existe.
+    aiInsights.fn.addEnvironment('DASHBOARD_API_URL', httpApi.apiEndpoint);
+
     new CfnOutput(this, 'ApiUrl', {
       value: httpApi.apiEndpoint,
       description: 'API pública del sistema (HTTP API). Es la URL que se comparte.',
