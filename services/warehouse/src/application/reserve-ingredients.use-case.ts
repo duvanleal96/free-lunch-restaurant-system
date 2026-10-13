@@ -118,17 +118,22 @@ export class ReserveIngredientsUseCase {
       ),
       // Un evento por ingrediente: el grupo FIFO es el ingrediente, no el plato.
       groupId: item.ingredient,
-      // Deduplicación por ingrediente y ventana de tiempo.
+      // Deduplicación por ingrediente, PLATO y ventana de tiempo.
       //
-      // Sin esto, CADA reintento de CADA plato publica un faltante nuevo. Con 100 platos
-      // compitiendo por 10 ingredientes la cola de compras creció a 3.243 mensajes, y
-      // como el grupo FIFO es el ingrediente solo puede haber una compra en vuelo por
-      // ingrediente: el pedido se quedaba atascado durante minutos.
+      // Acota la amplificación —cada reintento de cada plato publicaba un faltante
+      // nuevo, y con 100 platos la cola llegó a 3.243 mensajes— sin perder la necesidad
+      // de ningún plato.
       //
-      // Colapsarlos es seguro: al market no le importa qué plato pidió, solo "falta
-      // tomate", y antes de comprar relee el stock (CRITERIO-2.7). Un mensaje por
-      // ingrediente cada ventana basta para que la reposición avance.
-      dedupeId: `shortage#${item.ingredient}#${Math.floor(
+      // El `dishId` es imprescindible y se aprendió desplegando: una primera versión
+      // deduplicaba solo por ingrediente y ventana, y SQS descartaba EN SILENCIO los
+      // faltantes de platos distintos durante los 5 minutos de su ventana de
+      // deduplicación. En AWS un plato se quedó esperando indefinidamente: el warehouse
+      // reintentaba (intento 17) pero el market no recibía ni una invocación.
+      //
+      // El thundering herd no lo evita esta deduplicación, sino el single-flight del
+      // market: `MessageGroupId = ingredient` deja una sola compra en vuelo por
+      // ingrediente, y antes de comprar relee el stock (CRITERIO-2.7).
+      dedupeId: `shortage#${item.ingredient}#${dish.dishId}#${Math.floor(
         this.clock.now().getTime() / SHORTAGE_DEDUPE_WINDOW_MS,
       )}`,
     }));

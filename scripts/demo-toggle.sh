@@ -16,11 +16,17 @@ MODE="${1:-}"
 ENABLED=$([ "$MODE" = "on" ] && echo true || echo false)
 ALERT_EMAIL="${ALERT_EMAIL:?Falta ALERT_EMAIL}"
 
-echo "▸ Consumidores -> ${MODE}"
+# Mismo criterio que deploy.sh: en cuentas con el tope por defecto (10) no se puede
+# reservar concurrencia, y omitirlo aquí haría fallar el toggle con UPDATE_ROLLBACK.
+LIMIT="$(aws lambda get-account-settings --query 'AccountLimit.ConcurrentExecutions' --output text 2>/dev/null || echo 0)"
+if [ "$LIMIT" -lt 75 ] 2>/dev/null; then RESERVE=false; else RESERVE=true; fi
+
+echo "▸ Consumidores -> ${MODE} (concurrencia de la cuenta: ${LIMIT}, reservar: ${RESERVE})"
 (cd infra && npx cdk deploy free-lunch-services --require-approval never \
    -c alertEmail="$ALERT_EMAIL" \
    -c eventSourcesEnabled="$ENABLED" \
-   -c geminiApiKeyParameter="${GEMINI_PARAM:-/free-lunch/gemini/api-key}")
+   -c geminiApiKeyParameter="${GEMINI_PARAM:-/free-lunch/gemini/api-key}" \
+   -c reserveConcurrency="$RESERVE")
 
 if [ "$MODE" = "on" ]; then
   echo "✔ Encendidos. Recuerda 'pnpm demo:off' al terminar: se paga por estar encendido."
