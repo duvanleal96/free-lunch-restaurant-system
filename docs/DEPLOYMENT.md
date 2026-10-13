@@ -12,7 +12,7 @@ Objetivo: **URL pública funcionando con costo facturado USD 0.00.**
 | Colas FIFO + DLQ | Amazon SQS | ~$0.80 — ver nota abajo |
 | Topic de eventos | Amazon SNS FIFO | < $0.02 |
 | 5 tablas | DynamoDB on-demand | ~$0.02–0.15 — ver nota |
-| API pública | Lambda Function URLs | $0 — sin cargo adicional |
+| API pública | API Gateway HTTP API | 1M req/mes gratis 12 meses · ver ADR-0006 |
 | Dashboard | Vercel | $0 — Hobby |
 | IA | Google Gemini | $0 — tier gratuito |
 | CI/CD | GitHub Actions | $0 — repos privados: 2.000 min/mes |
@@ -53,6 +53,74 @@ Objetivo: **URL pública funcionando con costo facturado USD 0.00.**
 
 **Región `us-east-1`:** menor latencia hacia `recruitment.alegra.com` y la que primero recibe
 funcionalidad nueva. Todo en una sola región — multi-región no aporta nada aquí y complica.
+
+## 1.1 Qué cuenta de AWS usar
+
+**Una cuenta personal creada para el reto.** No la cuenta de un empleador: un proyecto
+personal no debe vivir en infraestructura corporativa, ni por política ni por seguridad.
+
+Las cuentas nuevas (posteriores a julio de 2025) entran en el **Free Plan**:
+
+| | |
+|---|---|
+| Crédito inicial | USD 100, ampliable a 200 con las actividades de onboarding |
+| Duración | 6 meses, o hasta agotar el crédito |
+| Always Free | Aplica igual: Lambda, SQS, DynamoDB, CloudWatch |
+| Verificación | Requiere tarjeta; se hace una retención temporal de ~USD 1 |
+
+Para este sistema el consumo estimado es de **USD 0.05–0.90/mes**, así que el crédito
+cubre el despliegue durante toda la vida útil del reto con un margen enorme. Los
+guardrails de la §3 (budget en USD 1, lista de servicios vetados, Lambdas fuera de VPC)
+siguen siendo la red de seguridad.
+
+> **Si la cuenta se cierra a los 6 meses**, el despliegue desaparece con ella. Para un
+> proceso de selección es irrelevante, pero conviene saberlo antes de enlazar la URL en
+> un portafolio de largo plazo.
+
+## 1.2 Procedimiento
+
+```bash
+# 1. Perfil separado. NUNCA el corporativo.
+aws configure --profile free-lunch
+export AWS_PROFILE=free-lunch
+
+# 2. Fija la cuenta esperada: el script aborta si no coincide.
+export FREE_LUNCH_ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)
+
+# 3. Despliega. La clave de Gemini es opcional.
+ALERT_EMAIL=tu@correo.com GEMINI_API_KEY=AIza... pnpm deploy
+```
+
+`pnpm deploy` hace seis cosas **en este orden**, que no es casual:
+
+1. **Verifica en qué cuenta estás** y aborta si no es la esperada
+2. **Crea el presupuesto de USD 1 ANTES de desplegar** — una alarma creada después avisa tarde
+3. Guarda la clave de Gemini en SSM cifrada
+4. Hace el bootstrap del CDK si falta
+5. Despliega los 4 stacks **con los consumidores apagados**
+6. Lee la URL pública y corre un smoke test
+
+### Por qué los consumidores arrancan apagados
+
+El long-polling de SQS se paga **por estar encendido, no por el tráfico**: 4 colas ×
+~648.000 `ReceiveMessage` al mes aunque no llegue un solo mensaje. Es el mayor costo del
+sistema. Encenderlos solo durante la demo deja la factura en centavos:
+
+```bash
+pnpm demo:on     # antes de que el evaluador pruebe
+pnpm demo:off    # al terminar
+```
+
+La API pública responde en ambos modos. Con los consumidores apagados los pedidos se
+aceptan (202) pero no se preparan, así que **no olvides `demo:on` antes de compartir la URL**.
+
+### Qué esperar en la factura
+
+Con una cuenta en plan de pago —las cuotas Always Free aplican igual— y los consumidores
+encendidos solo durante las pruebas, el gasto esperado es de **centavos al mes**. Si se
+dejan encendidos las 24 h, sube a **~USD 0.90/mes** por el long-polling.
+
+---
 
 ## 2. Servicios prohibidos en este proyecto
 

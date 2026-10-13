@@ -1,3 +1,5 @@
+import { HttpApi, HttpMethod as ApiHttpMethod, CorsHttpMethod } from 'aws-cdk-lib/aws-apigatewayv2';
+import { HttpLambdaIntegration } from 'aws-cdk-lib/aws-apigatewayv2-integrations';
 import { CfnOutput, Duration, Stack, StackProps } from 'aws-cdk-lib';
 import * as iam from 'aws-cdk-lib/aws-iam';
 import * as lambda from 'aws-cdk-lib/aws-lambda';
@@ -28,6 +30,12 @@ export interface ServicesStackProps extends StackProps {
    * encendidas cuesta ~USD 0.80/mes solo en long-polling de SQS.
    */
   readonly eventSourcesEnabled: boolean;
+  /**
+   * `false` en cuentas con el tope de concurrencia por defecto (10). Sin reserva, el
+   * guardrail contra un bucle descontrolado lo cubren el presupuesto de USD 1 y los
+   * event sources apagados entre demos.
+   */
+  readonly reserveConcurrency: boolean;
 }
 
 /**
@@ -83,7 +91,7 @@ export class ServicesStack extends Stack {
       queue: messaging.queues.orderProgress.queue,
       queueMaxConcurrency: byKey.orderProgress!.maxConcurrency,
       queueEnabled: props.eventSourcesEnabled,
-      reservedConcurrency: RESERVED_CONCURRENCY.orders,
+      reservedConcurrency: props.reserveConcurrency ? RESERVED_CONCURRENCY.orders : undefined,
       memorySize: 512,
       timeout: props.consumerTimeout,
       environment: {
@@ -121,7 +129,7 @@ export class ServicesStack extends Stack {
       queue: messaging.queues.dishLifecycle.queue,
       queueMaxConcurrency: byKey.dishLifecycle!.maxConcurrency,
       queueEnabled: props.eventSourcesEnabled,
-      reservedConcurrency: RESERVED_CONCURRENCY.kitchen,
+      reservedConcurrency: props.reserveConcurrency ? RESERVED_CONCURRENCY.kitchen : undefined,
       memorySize: 512,
       timeout: props.consumerTimeout,
     });
@@ -139,7 +147,7 @@ export class ServicesStack extends Stack {
       queue: messaging.queues.ingredientReservation.queue,
       queueMaxConcurrency: byKey.ingredientReservation!.maxConcurrency,
       queueEnabled: props.eventSourcesEnabled,
-      reservedConcurrency: RESERVED_CONCURRENCY.warehouse,
+      reservedConcurrency: props.reserveConcurrency ? RESERVED_CONCURRENCY.warehouse : undefined,
       memorySize: 512,
       timeout: props.consumerTimeout,
     });
@@ -165,7 +173,7 @@ export class ServicesStack extends Stack {
       queue: messaging.queues.ingredientPurchase.queue,
       queueMaxConcurrency: byKey.ingredientPurchase!.maxConcurrency,
       queueEnabled: props.eventSourcesEnabled,
-      reservedConcurrency: RESERVED_CONCURRENCY.market,
+      reservedConcurrency: props.reserveConcurrency ? RESERVED_CONCURRENCY.market : undefined,
       memorySize: 512,
       // La plaza tiene timeout de 5 s y hasta 3 reintentos con backoff: 30 s alcanza.
       timeout: props.consumerTimeout,
@@ -190,7 +198,7 @@ export class ServicesStack extends Stack {
     const aiInsights = new MicroserviceConstruct(this, 'AiInsights', {
       serviceName: 'ai-insights',
       description: 'Briefing y copiloto del gerente. Sin acceso directo a datos',
-      reservedConcurrency: RESERVED_CONCURRENCY['ai-insights'],
+      reservedConcurrency: props.reserveConcurrency ? RESERVED_CONCURRENCY['ai-insights'] : undefined,
       memorySize: 1024,
       // Gemini puede tardar; CRITERIO-4.1 exige respuesta en < 10 s.
       timeout: Duration.seconds(25),
@@ -227,13 +235,54 @@ export class ServicesStack extends Stack {
 
     this.services = { orders, kitchen, warehouse, market, 'ai-insights': aiInsights };
 
-    new CfnOutput(this, 'OrdersApiUrl', {
-      value: orders.url!.url,
-      description: 'API pública del sistema (Function URL, sin API Gateway)',
+    // ------------------------------------------------------------ API pública
+    //
+    // HTTP API en lugar de las Function URLs.
+    //
+    // Las Function URLs eran la opción preferida —gratis de por vida, sin free tier que
+    // caduque— pero las cuentas AWS nuevas traen activado el bloqueo de acceso público
+    // de Lambda: la URL responde 403 ANTES de llegar a la función, aunque el `AuthType`
+    // sea NONE y la política de recursos permita `Principal: *`. Ese bloqueo no se
+    // puede desactivar desde el SDK (no existe la operación en el CLI v1, v2 ni boto3)
+    // y la consola no siempre ofrece el conmutador.
+    //
+    // HTTP API no tiene ese bloqueo. Su free tier es de 1M peticiones/mes durante 12
+    // meses y después cuesta USD 1.00 por millón: a este volumen, centavos. Ver ADR-0006.
+    const httpApi = new HttpApi(this, 'PublicApi', {
+      apiName: 'free-lunch-api',
+      description: 'API pública del sistema de almuerzo gratis',
+      corsPreflight: {
+        allowOrigins: origins,
+        allowMethods: [CorsHttpMethod.GET, CorsHttpMethod.POST, CorsHttpMethod.OPTIONS],
+        allowHeaders: ['content-type', 'idempotency-key', 'if-none-match'],
+        maxAge: Duration.hours(1),
+      },
     });
-    new CfnOutput(this, 'AiApiUrl', {
+
+    // El asistente va primero: las rutas se evalúan de la más específica a la más
+    // general, y `/api/v1/{proxy+}` de orders capturaría también `/api/v1/ai/...`.
+    httpApi.addRoutes({
+      path: '/api/v1/ai/{proxy+}',
+      methods: [ApiHttpMethod.ANY],
+      integration: new HttpLambdaIntegration('AiIntegration', aiInsights.fn),
+    });
+    httpApi.addRoutes({
+      path: '/{proxy+}',
+      methods: [ApiHttpMethod.ANY],
+      integration: new HttpLambdaIntegration('OrdersIntegration', orders.fn),
+    });
+
+    new CfnOutput(this, 'ApiUrl', {
+      value: httpApi.apiEndpoint,
+      description: 'API pública del sistema (HTTP API). Es la URL que se comparte.',
+    });
+    new CfnOutput(this, 'OrdersFunctionUrl', {
+      value: orders.url!.url,
+      description: 'Function URL de orders (bloqueada en cuentas nuevas; se conserva como alternativa)',
+    });
+    new CfnOutput(this, 'AiFunctionUrl', {
       value: aiInsights.url!.url,
-      description: 'API del asistente de IA (Function URL propia)',
+      description: 'Function URL del asistente (misma limitación)',
     });
   }
 

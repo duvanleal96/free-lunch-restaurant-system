@@ -222,7 +222,14 @@ porque son los que prueban la tesis central del diseño.
 
 ## 7. Costos — objetivo USD 0.00
 
-Cuenta AWS legacy (anterior a jul-2025), por lo que aplican las cuotas **Always Free** permanentes.
+Se despliega en una **cuenta AWS personal creada para el reto**, no en ninguna cuenta
+corporativa: un proyecto personal no debe vivir en la infraestructura de un empleador.
+
+Las cuentas creadas después de julio de 2025 entran en el **Free Plan**: USD 100 de
+crédito inicial (ampliables a 200 completando actividades de onboarding) y cierre
+automático a los 6 meses o al agotar el crédito. Las cuotas **Always Free** —Lambda,
+SQS, DynamoDB— aplican igualmente. Para un reto que debe estar accesible unas semanas,
+el crédito sobra con holgura.
 
 | Servicio | Cuota Always Free | Uso estimado en demo | Costo |
 |---|---|---|---|
