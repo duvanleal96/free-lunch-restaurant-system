@@ -45,6 +45,14 @@ const marketApiBaseUrl =
  */
 const eventSourcesEnabled = app.node.tryGetContext('eventSourcesEnabled') !== 'false';
 
+/**
+ * Las cuentas AWS nuevas tienen un tope de 10 ejecuciones concurrentes en TODA la
+ * cuenta, y Lambda exige dejar 10 sin reservar: con ese tope no se puede reservar nada.
+ * `scripts/deploy.sh` detecta el límite real y pasa `reserveConcurrency=false` cuando
+ * no cabe. Se puede subir pidiendo un aumento de cuota a AWS, que es gratuito.
+ */
+const reserveConcurrency = app.node.tryGetContext('reserveConcurrency') !== 'false';
+
 /** Timeout común de los consumidores. Define la visibilidad de las colas (6x). */
 const consumerTimeout = Duration.seconds(30);
 
@@ -69,6 +77,7 @@ const services = new ServicesStack(app, `${APP_PREFIX}-services`, {
   marketApiBaseUrl,
   consumerTimeout,
   eventSourcesEnabled,
+  reserveConcurrency,
 });
 
 new ObservabilityStack(app, `${APP_PREFIX}-observability`, {

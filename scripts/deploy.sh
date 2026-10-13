@@ -80,12 +80,30 @@ if ! aws cloudformation describe-stacks --stack-name CDKToolkit >/dev/null 2>&1;
   (cd infra && npx cdk bootstrap "aws://${ACCOUNT_ID}/${REGION}" -c alertEmail="$ALERT_EMAIL")
 fi
 
+# --------------------------------------------- 4.5 límite de concurrencia
+# Las cuentas AWS nuevas arrancan con un tope de 10 ejecuciones concurrentes en TODA la
+# cuenta (no 1000), y Lambda exige dejar al menos 10 SIN reservar. Con ese tope reservar
+# es imposible y el despliegue falla a mitad, dejando el stack en ROLLBACK.
+LIMIT="$(aws lambda get-account-settings --query 'AccountLimit.ConcurrentExecutions' --output text 2>/dev/null || echo 0)"
+NEEDED=75  # suma de RESERVED_CONCURRENCY + los 10 que Lambda exige libres
+if [ "$LIMIT" -lt "$NEEDED" ] 2>/dev/null; then
+  RESERVE=false
+  echo "▸ Concurrencia de la cuenta: ${LIMIT}. Insuficiente para reservar (hacen falta ${NEEDED})."
+  echo "    Se despliega SIN concurrencia reservada. El presupuesto de USD ${BUDGET_USD} y los"
+  echo "    event sources apagados siguen acotando el costo."
+  echo "    Para levantar el tope: Service Quotas → Lambda → Concurrent executions (es gratis)."
+else
+  RESERVE=true
+  echo "▸ Concurrencia de la cuenta: ${LIMIT}. Se reserva por función."
+fi
+
 # ---------------------------------------------------------------- 5. deploy
 echo "▸ Desplegando los 4 stacks (event sources: ${EVENT_SOURCES})…"
 (cd infra && npx cdk deploy --all --require-approval never \
    -c alertEmail="$ALERT_EMAIL" \
    -c geminiApiKeyParameter="$GEMINI_PARAM" \
-   -c eventSourcesEnabled="$EVENT_SOURCES")
+   -c eventSourcesEnabled="$EVENT_SOURCES" \
+   -c reserveConcurrency="$RESERVE")
 
 # ------------------------------------------------------------ 6. smoke test
 echo "▸ Obteniendo la URL pública…"

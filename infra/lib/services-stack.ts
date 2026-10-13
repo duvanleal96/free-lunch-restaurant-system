@@ -28,6 +28,12 @@ export interface ServicesStackProps extends StackProps {
    * encendidas cuesta ~USD 0.80/mes solo en long-polling de SQS.
    */
   readonly eventSourcesEnabled: boolean;
+  /**
+   * `false` en cuentas con el tope de concurrencia por defecto (10). Sin reserva, el
+   * guardrail contra un bucle descontrolado lo cubren el presupuesto de USD 1 y los
+   * event sources apagados entre demos.
+   */
+  readonly reserveConcurrency: boolean;
 }
 
 /**
@@ -83,7 +89,7 @@ export class ServicesStack extends Stack {
       queue: messaging.queues.orderProgress.queue,
       queueMaxConcurrency: byKey.orderProgress!.maxConcurrency,
       queueEnabled: props.eventSourcesEnabled,
-      reservedConcurrency: RESERVED_CONCURRENCY.orders,
+      reservedConcurrency: props.reserveConcurrency ? RESERVED_CONCURRENCY.orders : undefined,
       memorySize: 512,
       timeout: props.consumerTimeout,
       environment: {
@@ -121,7 +127,7 @@ export class ServicesStack extends Stack {
       queue: messaging.queues.dishLifecycle.queue,
       queueMaxConcurrency: byKey.dishLifecycle!.maxConcurrency,
       queueEnabled: props.eventSourcesEnabled,
-      reservedConcurrency: RESERVED_CONCURRENCY.kitchen,
+      reservedConcurrency: props.reserveConcurrency ? RESERVED_CONCURRENCY.kitchen : undefined,
       memorySize: 512,
       timeout: props.consumerTimeout,
     });
@@ -139,7 +145,7 @@ export class ServicesStack extends Stack {
       queue: messaging.queues.ingredientReservation.queue,
       queueMaxConcurrency: byKey.ingredientReservation!.maxConcurrency,
       queueEnabled: props.eventSourcesEnabled,
-      reservedConcurrency: RESERVED_CONCURRENCY.warehouse,
+      reservedConcurrency: props.reserveConcurrency ? RESERVED_CONCURRENCY.warehouse : undefined,
       memorySize: 512,
       timeout: props.consumerTimeout,
     });
@@ -165,7 +171,7 @@ export class ServicesStack extends Stack {
       queue: messaging.queues.ingredientPurchase.queue,
       queueMaxConcurrency: byKey.ingredientPurchase!.maxConcurrency,
       queueEnabled: props.eventSourcesEnabled,
-      reservedConcurrency: RESERVED_CONCURRENCY.market,
+      reservedConcurrency: props.reserveConcurrency ? RESERVED_CONCURRENCY.market : undefined,
       memorySize: 512,
       // La plaza tiene timeout de 5 s y hasta 3 reintentos con backoff: 30 s alcanza.
       timeout: props.consumerTimeout,
@@ -190,7 +196,7 @@ export class ServicesStack extends Stack {
     const aiInsights = new MicroserviceConstruct(this, 'AiInsights', {
       serviceName: 'ai-insights',
       description: 'Briefing y copiloto del gerente. Sin acceso directo a datos',
-      reservedConcurrency: RESERVED_CONCURRENCY['ai-insights'],
+      reservedConcurrency: props.reserveConcurrency ? RESERVED_CONCURRENCY['ai-insights'] : undefined,
       memorySize: 1024,
       // Gemini puede tardar; CRITERIO-4.1 exige respuesta en < 10 s.
       timeout: Duration.seconds(25),

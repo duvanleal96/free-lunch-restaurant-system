@@ -45,7 +45,15 @@ export interface MicroserviceProps {
    * real del sistema. Apagarlo entre demos deja la cuenta en USD 0.00 exacto.
    */
   readonly queueEnabled?: boolean;
-  readonly reservedConcurrency: number;
+  /**
+   * Concurrencia reservada, o `undefined` para no reservar.
+   *
+   * Las cuentas AWS nuevas arrancan con un tope de 10 ejecuciones concurrentes en toda
+   * la cuenta, y Lambda exige dejar al menos 10 SIN reservar. Con ese tope no se puede
+   * reservar nada: el despliegue falla con
+   * «decreases account's UnreservedConcurrentExecution below its minimum value of [10]».
+   */
+  readonly reservedConcurrency: number | undefined;
   readonly memorySize?: number;
   readonly timeout?: Duration;
   readonly environment?: Record<string, string>;
@@ -135,7 +143,9 @@ export class MicroserviceConstruct extends Construct {
       memorySize: props.memorySize ?? 512,
       timeout: props.timeout ?? Duration.seconds(30),
       // Guardrail de costo #2: tope duro de concurrencia por función.
-      reservedConcurrentExecutions: props.reservedConcurrency,
+      ...(props.reservedConcurrency !== undefined
+        ? { reservedConcurrentExecutions: props.reservedConcurrency }
+        : {}),
       role: this.role,
       logGroup: this.logGroup,
       environment,
