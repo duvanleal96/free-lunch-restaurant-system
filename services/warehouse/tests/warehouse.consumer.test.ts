@@ -43,6 +43,9 @@ const freshState = (initial: ConstructorParameters<typeof InMemoryInventoryRepos
   Object.assign(hoisted.container, {
     bus,
     ids: containerIds,
+    // El consumer necesita el reloj para crear eventos (p. ej. DishFailed al agotar
+    // los intentos). Faltaba en el arnés y ese camino reventaba solo en los tests.
+    clock,
     random: new ScriptedRandomSource([0.5]),
     env: { MAX_RESERVE_ATTEMPTS: 0, REQUEUE_AFTER_ATTEMPTS: 2 },
     seedInventory: { execute: async () => ({ created: 0, total: 10 }) },
@@ -199,6 +202,47 @@ describe('warehouse consumer', () => {
 
       // THEN la falta de stock nunca falla un plato (RN-08)
       expect(failed).toHaveLength(0);
+    });
+  });
+
+  describe('tope de intentos agotado', () => {
+    /**
+     * Regresión de un plato perdido EN SILENCIO, encontrado en el despliegue real.
+     *
+     * Al agotar `MAX_RESERVE_ATTEMPTS` el consumer solo hacía `ack`: confirmaba el
+     * mensaje y lo descartaba sin marcar el plato ni avisar a nadie. El plato se
+     * quedaba en PURCHASING para siempre, el pedido nunca llegaba a COMPLETED y
+     * `totalFailed` seguía en 0 — justo lo que RN-11 prohíbe.
+     *
+     * El camino nunca se ejecutaba mientras el tope fue ilimitado (0). Ponerle un
+     * número para acotar el bucle recursivo lo destapó.
+     */
+    it('publishes DishFailed instead of dropping the dish in silence', async () => {
+      // GIVEN un tope bajo y un plato que pide más stock del que existe
+      Object.assign(hoisted.container, { env: { MAX_RESERVE_ATTEMPTS: 2, REQUEUE_AFTER_ATTEMPTS: 2 } });
+
+      // WHEN llega con los intentos ya agotados
+      await handler(sqsEvent(buildRecord(
+        dishCreatedEnvelope('dish-doomed', 'meat', 6),
+        { messageId: 'm-exhausted', receiveCount: 5 },
+      )));
+
+      // THEN el plato falla explícitamente: la saga puede compensar y el pedido cerrarse
+      expect(bus.ofType('DishFailed')).toHaveLength(1);
+    });
+
+    it('acknowledges the message so it does not loop forever', async () => {
+      // GIVEN el mismo escenario
+      Object.assign(hoisted.container, { env: { MAX_RESERVE_ATTEMPTS: 2, REQUEUE_AFTER_ATTEMPTS: 2 } });
+
+      // WHEN se procesa con los intentos agotados
+      const response = await handler(sqsEvent(buildRecord(
+        dishCreatedEnvelope('dish-doomed-2', 'meat', 6),
+        { messageId: 'm-exhausted-2', receiveCount: 5 },
+      )));
+
+      // THEN se confirma: el tope existe precisamente para cortar el bucle
+      expect(response.batchItemFailures).toEqual([]);
     });
   });
 
