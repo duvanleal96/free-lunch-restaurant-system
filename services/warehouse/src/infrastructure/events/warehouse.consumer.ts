@@ -9,8 +9,7 @@ import {
   computeBackoffDelayMs,
   createSqsConsumer,
   retryIn,
-  type ConsumerOutcome,
-} from '@restaurant/platform';
+  type ConsumerOutcome, createEvent } from '@restaurant/platform';
 import { getContainer } from '../composition.js';
 
 const container = getContainer();
@@ -99,9 +98,37 @@ export const handler = createSqsConsumer({
 
         const limit = container.env.MAX_RESERVE_ATTEMPTS;
         if (limit > 0 && attempt >= limit) {
-          // Solo se llega aquí si se configuró un tope explícito. Por defecto es 0
-          // (ilimitado) porque la falta de stock nunca debe fallar un plato (RN-08).
-          logger.warn('dish_reserve_attempts_exhausted', { dishId: dish.dishId, attempt });
+          // Agotados los intentos, el plato DEBE fallar explícitamente.
+          //
+          // Antes aquí solo había un `ack`: el mensaje se confirmaba y se descartaba,
+          // pero nadie marcaba el plato ni avisaba a nadie. El plato se quedaba en
+          // PURCHASING para siempre, el pedido nunca llegaba a COMPLETED y
+          // `totalFailed` seguía en 0: un plato perdido en silencio, que es justo lo
+          // que RN-11 prohíbe. El camino nunca se ejecutaba mientras el tope fue
+          // ilimitado; ponerle un número lo destapó.
+          //
+          // Publicar `DishFailed` cierra el ciclo: `kitchen` marca el plato, `orders`
+          // incrementa `failedCount` y la bodega compensa devolviendo lo ya reservado
+          // (ADR-0005).
+          logger.warn('dish_reserve_attempts_exhausted', {
+            dishId: dish.dishId,
+            orderId: dish.orderId,
+            attempt,
+            limit,
+          });
+          await container.bus.publish({
+            envelope: createEvent(
+              'DishFailed',
+              {
+                dishId: dish.dishId,
+                orderId: dish.orderId,
+                reason: `No se consiguieron los ingredientes tras ${attempt} intentos`,
+              },
+              { correlationId: dish.orderId, causationId: envelope.eventId },
+              { clock: container.clock, ids: container.ids },
+            ),
+            groupId: dish.dishId,
+          });
           return ack;
         }
 
